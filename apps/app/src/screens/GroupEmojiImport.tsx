@@ -149,7 +149,7 @@ export function GroupEmojiImport({ view }: { readonly view: GroupView }): ReactN
   return (
     <>
       <ScreenBar>
-        <button className={layout.iconButton} type="button" aria-label={m.form_close()} disabled={busy} onClick={close}>
+        <button className={layout.barButton} type="button" aria-label={m.form_close()} disabled={busy} onClick={close}>
           <CloseIcon />
         </button>
         <h1 className={`${layout.name ?? ''} ${form.heading ?? ''}`}>{m.emoji_import_title()}</h1>

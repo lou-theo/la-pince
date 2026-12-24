@@ -1,28 +1,15 @@
-/* The + of the band of the list, a round button of the accent. */
+/* The + of the band of the list. */
 .add {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
+  composes: bandAction from '../styles/shapes.module.css';
+
   width: 2.75rem;
-  height: 2.75rem;
   margin-left: auto;
   padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: var(--color-accent);
-  color: var(--color-accent-text);
-  cursor: pointer;
 }
 
 .add svg {
   width: 1.375rem;
   height: 1.375rem;
-}
-
-.add:disabled {
-  cursor: not-allowed;
-  opacity: 0.4;
 }
 
 .search {
@@ -168,15 +155,11 @@ li:first-child > .line {
 }
 
 .warningButton {
+  composes: raised from '../styles/shapes.module.css';
+
   min-height: 2.5rem;
   padding: 0 var(--space-3);
-  border: 1px solid var(--decor-bag);
-  border-radius: 0.625rem;
-  background: var(--color-surface);
-  color: var(--decor-ahead-text);
-  font: inherit;
   font-weight: 600;
-  cursor: pointer;
 }
 
 .warningLink {
@@ -434,10 +417,11 @@ li:first-child > .line {
 }
 
 .noChoice {
-  padding: 0 var(--space-3);
-  border: 1px dashed var(--color-muted);
+  composes: raised from '../styles/shapes.module.css';
+
+  border: 1px solid var(--edge);
   background: var(--color-surface);
-  font: inherit;
+  padding: 0 var(--space-3);
   font-size: 0.875rem;
   font-weight: 600;
 }

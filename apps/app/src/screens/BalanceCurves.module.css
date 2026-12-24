@@ -55,16 +55,12 @@
 
 /* « + Ajouter », dashed beside the pills: a curve to come. */
 .add {
+  composes: raised from '../styles/shapes.module.css';
+
   height: 2rem;
   padding: 0 10px;
-  border: 1.5px dashed var(--color-border);
-  border-radius: 999px;
-  background: none;
-  color: var(--color-muted);
-  font: inherit;
   font-size: 0.8125rem;
   font-weight: 600;
-  cursor: pointer;
 }
 
 .add::before {
@@ -72,7 +68,7 @@
 }
 
 .sheetHead {
-  composes: sheetHead from './Me.module.css';
+  composes: sheetHead from '../styles/sheet.module.css';
 }
 
 .done {

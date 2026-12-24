@@ -1,8 +1,8 @@
 import { type ReactNode, type RefObject, useEffect, useId, useRef } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
+import sheet from '../styles/sheet.module.css';
 import styles from './ConfirmSheet.module.css';
-import sheet from './Me.module.css';
 import { useBackdropClose } from './useBackdropClose.ts';
 
 /** As long as the buttons of the sheet stay untouchable (`ConfirmSheet.module.css`). */
@@ -128,7 +128,7 @@ export function ConfirmButtons({
   return (
     <>
       <button
-        className={`${sheet.submit ?? ''} ${styles.submit ?? ''} ${tone === 'danger' ? (styles.danger ?? '') : ''}`}
+        className={`${styles.submit ?? ''} ${styles[tone] ?? ''}`}
         type="button"
         aria-disabled={busy || blocked}
         aria-describedby={describedBy}

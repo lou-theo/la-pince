@@ -300,8 +300,9 @@
 
 /* The person shown, in the band: a pill with a face, never wider than half the band so that the filters keep their room. */
 .person {
-  --avatar-size: 1.75rem;
+  composes: pill from '../styles/shapes.module.css';
 
+  --avatar-size: 1.75rem;
   display: inline-flex;
   flex: none;
   max-width: 50%;
@@ -309,13 +310,8 @@
   gap: 0.375rem;
   height: 2.25rem;
   padding: 0 0.625rem 0 0.25rem;
-  border: 1px solid var(--color-border);
-  border-radius: 1.125rem;
-  background: var(--color-surface);
-  color: var(--color-text);
   font-size: 0.875rem;
   font-weight: 600;
-  cursor: pointer;
 }
 
 .person svg {
@@ -333,19 +329,19 @@
 }
 
 .sheet {
-  composes: sheet from './Me.module.css';
+  composes: sheet from '../styles/sheet.module.css';
 
   overflow-y: auto;
 }
 
 .sheetContent {
-  composes: sheetContent from './Me.module.css';
+  composes: sheetContent from '../styles/sheet.module.css';
 }
 
 .handle {
-  composes: handle from './Me.module.css';
+  composes: handle from '../styles/sheet.module.css';
 }
 
 .sheetTitle {
-  composes: sheetTitle from './Me.module.css';
+  composes: sheetTitle from '../styles/sheet.module.css';
 }

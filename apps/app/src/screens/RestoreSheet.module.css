@@ -1,5 +1,5 @@
-/* On the color of the screens, so that the card of the changes stands out as in the history; over the sheet's own color whatever the order of the styles. */
-dialog.sheet {
+/* On the color of the screens, so that the card of the changes stands out as in the history. */
+.sheet {
   background: var(--color-background);
 }
 
@@ -38,26 +38,14 @@ dialog.sheet {
 
 .buttons {
   display: flex;
+  flex-direction: column;
   gap: var(--space-3);
 }
 
 .button {
-  flex: 1;
+  min-height: 3.25rem;
 }
 
 .cancel {
-  min-height: 2.75rem;
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.cancel:disabled {
-  opacity: 0.6;
-  cursor: progress;
+  composes: dismiss from '../styles/shapes.module.css';
 }

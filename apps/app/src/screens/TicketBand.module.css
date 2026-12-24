@@ -12,22 +12,19 @@
 
 /* « Remplir depuis un ticket », in the place of the band before any capture: a way to fill the expense rather than a field of it. */
 .card {
+  composes: secondary from '../styles/shapes.module.css';
+
   display: flex;
   align-items: center;
   gap: var(--space-3);
   width: 100%;
   min-height: 3.5rem;
   padding: var(--space-2) var(--space-3);
-  border: 1.5px dashed var(--color-accent);
-  border-radius: var(--radius);
-  background: none;
-  color: var(--color-accent);
-  font: inherit;
   text-align: left;
-  cursor: pointer;
 }
 
 .cardIcon {
+  color: var(--color-accent);
   flex: none;
   width: 1.375rem;
   height: 1.375rem;
@@ -142,17 +139,14 @@
 }
 
 .ok {
+  composes: raised from '../styles/shapes.module.css';
+
   flex: none;
   min-width: 3rem;
   min-height: 2.5rem;
   padding: 0 var(--space-3);
-  border: none;
-  border-radius: 1.25rem;
-  background: var(--color-highlight-text);
-  color: var(--color-highlight);
-  font: inherit;
+  color: var(--color-highlight-text);
   font-weight: 700;
-  cursor: pointer;
 }
 
 .icon {

@@ -9,12 +9,12 @@ import { formatCents } from '../model/money.ts';
 import type { FormState } from '../model/operationForm.ts';
 import { readyToSplit, type TicketCapture, type TicketCaptures } from '../model/ticketCaptures.ts';
 import type { TicketAction } from '../model/ticketImport.ts';
+import sheet from '../styles/sheet.module.css';
 import styles from './CaptureViewer.module.css';
 import { CloseIcon } from './FormFrame.tsx';
 import { TrashIcon } from './GroupEmojiDetail.tsx';
 import layout from './Layout.module.css';
 import { LineSheet, type OpenItem } from './LineSheet.tsx';
-import sheet from './Me.module.css';
 import { useBackdropClose } from './useBackdropClose.ts';
 import type { MissingCapture } from './useKeptCaptures.ts';
 import type { GroupView } from './view.ts';
@@ -592,7 +592,7 @@ function RemovalSheet({
         ) : null}
         {last ? <p className={styles.note}>{m.viewer_remove_last()}</p> : null}
         <button
-          className={`${sheet.submit ?? ''} ${styles.danger ?? ''}`}
+          className={styles.danger}
           type="button"
           onClick={() => {
             onRemove();

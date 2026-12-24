@@ -251,11 +251,11 @@ export function FormBar({
     <>
       <ScreenBar>
         {back === undefined ? (
-          <button className={layout.iconButton} type="button" aria-label={m.form_close()} disabled={frame.sending} onClick={frame.close}>
+          <button className={layout.barButton} type="button" aria-label={m.form_close()} disabled={frame.sending} onClick={frame.close}>
             <CloseIcon />
           </button>
         ) : (
-          <button className={layout.iconButton} type="button" aria-label={back.label} disabled={frame.sending} onClick={back.onClick}>
+          <button className={layout.barButton} type="button" aria-label={back.label} disabled={frame.sending} onClick={back.onClick}>
             <BackIcon />
           </button>
         )}

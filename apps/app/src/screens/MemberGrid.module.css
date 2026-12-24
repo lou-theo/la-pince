@@ -1,9 +1,8 @@
 /* Over each section when the members of « Pour qui » are cut in two. */
 .sectionTitle {
+  composes: heading from '../styles/shapes.module.css';
+
   margin: var(--space-3) 0 var(--space-1);
-  color: var(--color-muted);
-  font-size: 0.875rem;
-  font-weight: 600;
 }
 
 /* The grid of avatars to touch: who shares an expense, who paid it. */
@@ -54,13 +53,11 @@
 }
 
 .check {
+  composes: tick from '../styles/shapes.module.css';
+
   position: absolute;
   top: -0.25rem;
   right: -0.375rem;
-  width: 1.25rem;
-  height: 1.25rem;
-  fill: var(--color-text);
-  stroke: var(--color-background);
 }
 
 .cellName {

@@ -1,34 +1,20 @@
-/* The two tabs of my page, under the way back and the title: a segmented control, the current one raised. */
+/* The two tabs of my page, under the way back and the title. */
 .tabs {
+  composes: segmented from '../styles/shapes.module.css';
+
   display: grid;
   flex-basis: 100%;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-1);
   margin: var(--space-2) 0 0;
-  padding: var(--space-1);
-  border-radius: var(--radius);
-  background: var(--color-background);
 }
 
 .tab {
+  composes: segment from '../styles/shapes.module.css';
+
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: 2.5rem;
-  border-radius: 0.5625rem;
-  color: var(--color-muted);
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.tab[aria-current='page'] {
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-weight: 600;
-  /* The border keeps it apart in the dark theme, where surface and background are close. */
-  box-shadow:
-    var(--shadow-flat),
-    inset 0 0 0 1px var(--color-border);
 }
 
 .card {
@@ -47,10 +33,9 @@
 }
 
 .sectionTitle {
+  composes: heading from '../styles/shapes.module.css';
+
   margin: var(--space-2) var(--space-1) 0;
-  color: var(--color-muted);
-  font-size: 0.8125rem;
-  font-weight: 600;
 }
 
 /* Said above the commands greyed without network. */
@@ -183,7 +168,7 @@ li:first-child > .member {
   font-weight: 600;
 }
 
-/* The theme of this phone: a segmented control like the tabs of my page, the chosen one marked by a class. */
+/* The theme of this phone: a segmented control like the tabs of my page. */
 .theme {
   display: flex;
   align-items: center;
@@ -192,24 +177,18 @@ li:first-child > .member {
 }
 
 .themeOptions {
-  display: flex;
-  gap: var(--space-1);
-  padding: var(--space-1);
-  border-radius: var(--radius);
-  background: var(--color-background);
+  composes: segmented from '../styles/shapes.module.css';
 }
 
 .themeOption {
+  composes: segment from '../styles/shapes.module.css';
+
   position: relative;
   display: flex;
   align-items: center;
-  min-height: 2.75rem;
+  min-height: 2.5rem;
   padding: 0 var(--space-3);
-  border-radius: 0.5625rem;
-  color: var(--color-muted);
   font-size: 0.875rem;
-  font-weight: 500;
-  cursor: pointer;
 }
 
 /* Drawn as nothing over its label, so that its own focus ring frames the option, for the keyboard only. */
@@ -227,83 +206,9 @@ li:first-child > .member {
   outline-offset: 1px;
 }
 
-.themeChosen {
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-weight: 600;
-  box-shadow:
-    var(--shadow-flat),
-    inset 0 0 0 1px var(--color-border);
-}
-
 .rowHint {
   color: var(--color-muted);
   font-size: 0.8125rem;
-}
-
-/* The sheet to add a member, rising from the bottom over a darkened screen. */
-.sheet {
-  width: 100%;
-  max-width: var(--column-width);
-  /* A tall sheet stops below the status bar, the installed app on an iPhone drawing under it. */
-  max-height: calc(100dvh - max(var(--space-6), env(safe-area-inset-top)));
-  margin: auto auto 0;
-  padding: 0;
-  border: none;
-  border-radius: 1.125rem 1.125rem 0 0;
-  background: var(--color-surface);
-  color: var(--color-text);
-}
-
-.sheet::backdrop {
-  background: var(--color-scrim);
-}
-
-.sheetContent {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-4) max(var(--space-6), env(safe-area-inset-bottom));
-}
-
-.handle {
-  align-self: center;
-  width: 2.5rem;
-  height: 0.25rem;
-  border-radius: 0.125rem;
-  background: var(--color-border);
-}
-
-.sheetHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.sheetTitle {
-  margin: 0;
-  font-size: 1.125rem;
-  font-weight: 700;
-}
-
-.close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  margin-right: calc(-1 * var(--space-2));
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--color-muted);
-  cursor: pointer;
-}
-
-.close svg {
-  width: 1.25rem;
-  height: 1.25rem;
 }
 
 /* The photo, optional, beside the first name. */
@@ -366,7 +271,7 @@ li:first-child > .member {
   min-height: 3rem;
   padding: 0 var(--space-3);
   border: 2px solid var(--color-accent);
-  border-radius: 0.625rem;
+  border-radius: 0.875rem;
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
@@ -387,20 +292,9 @@ li:first-child > .member {
 }
 
 .submit {
-  min-height: 3.25rem;
-  border: none;
-  border-radius: var(--radius);
-  background: var(--color-accent);
-  color: var(--color-accent-text);
-  font: inherit;
-  font-size: 1rem;
-  font-weight: 600;
-  cursor: pointer;
-}
+  composes: primary from '../styles/shapes.module.css';
 
-.submit[aria-disabled='true'] {
-  cursor: not-allowed;
-  opacity: 0.5;
+  min-height: 3.25rem;
 }
 
 /* The line of the icon of the group: its label and hint, the icon as the band shows it, the arrow. */

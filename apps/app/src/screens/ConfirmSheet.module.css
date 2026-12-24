@@ -27,25 +27,21 @@
   line-height: 1.4;
 }
 
-/* With the element, to win over the accent of the shared button whatever the order the style sheets load in. */
-button.danger {
-  background: var(--color-danger);
+.accent {
+  composes: primary from '../styles/shapes.module.css';
 }
 
-/* What may be done instead, in outline under the button that does what the sheet asks. */
+.danger {
+  composes: danger from '../styles/shapes.module.css';
+}
+
+/* What may be done instead, under the button that does what the sheet asks. */
 .other {
-  min-height: 3.25rem;
-  border: 1.5px solid var(--color-accent);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--color-accent);
-  font: inherit;
-  font-size: 1rem;
-  font-weight: 600;
-  cursor: pointer;
+  composes: secondary from '../styles/shapes.module.css';
 }
 
 .submit {
+  min-height: 3.25rem;
   animation: untouchable 0.4s;
 }
 
@@ -59,21 +55,10 @@ button.danger {
 }
 
 .cancel {
-  min-height: 3.125rem;
-  border: none;
-  background: transparent;
-  color: var(--color-text);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
+  composes: dismiss from '../styles/shapes.module.css';
 }
 
 /* A link that leads further, in the place of « Annuler ». */
 button.otherwise {
   color: var(--color-accent);
-}
-
-.cancel:disabled {
-  cursor: default;
-  opacity: 0.5;
 }

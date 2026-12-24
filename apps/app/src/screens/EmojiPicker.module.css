@@ -121,10 +121,9 @@
 }
 
 .sectionTitle {
+  composes: heading from '../styles/shapes.module.css';
+
   margin: var(--space-3) 0 var(--space-1);
-  color: var(--color-muted);
-  font-size: 0.875rem;
-  font-weight: 600;
 }
 
 .grid {

@@ -4,12 +4,8 @@
   flex: 1;
   align-items: center;
   justify-content: center;
+  gap: 0.625rem;
   min-width: 0;
-}
-
-.nav button:disabled {
-  opacity: 0.35;
-  cursor: default;
 }
 
 .balance {

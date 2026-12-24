@@ -4,6 +4,7 @@ import { editErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { centsToInput, formatCents } from '../model/money.ts';
 import { readThreshold } from '../model/refundThreshold.ts';
+import sheet from '../styles/sheet.module.css';
 import { useHoldUpdate } from '../update/appUpdate.ts';
 import { Chevron } from './Chevron.tsx';
 import { amountError, Box, CloseIcon, labelled } from './FormFrame.tsx';
@@ -98,7 +99,7 @@ export function RefundThresholdLine({ view }: { readonly view: GroupView }): Rea
       </button>
       <dialog
         ref={dialog}
-        className={styles.sheet}
+        className={sheet.sheet}
         aria-labelledby={titleId}
         onCancel={(event) => {
           // Once sent, the change goes through whatever the person does: closing then would look like cancelling it.
@@ -119,19 +120,19 @@ export function RefundThresholdLine({ view }: { readonly view: GroupView }): Rea
         }}
       >
         <form
-          className={styles.sheetContent}
+          className={sheet.sheetContent}
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
             void save();
           }}
         >
-          <span className={styles.handle} aria-hidden="true" />
-          <div className={styles.sheetHead}>
-            <h2 id={titleId} className={styles.sheetTitle}>
+          <span className={sheet.handle} aria-hidden="true" />
+          <div className={sheet.sheetHead}>
+            <h2 id={titleId} className={sheet.sheetTitle}>
               {m.refund_threshold_title()}
             </h2>
-            <button className={styles.close} type="button" aria-label={m.form_close()} disabled={busy} onClick={close}>
+            <button className={sheet.close} type="button" aria-label={m.form_close()} disabled={busy} onClick={close}>
               <CloseIcon />
             </button>
           </div>

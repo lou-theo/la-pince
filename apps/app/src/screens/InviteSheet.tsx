@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useId, useRef } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
+import sheet from '../styles/sheet.module.css';
 import { CloseIcon } from './FormFrame.tsx';
 import styles from './InviteSheet.module.css';
 import meStyles from './Me.module.css';
@@ -33,14 +34,14 @@ export function InviteSheet({
     dialog.current?.close();
   };
   return (
-    <dialog ref={dialog} className={meStyles.sheet} aria-labelledby={titleId} onClose={onClosed} {...backdrop}>
-      <div className={meStyles.sheetContent}>
-        <span className={meStyles.handle} aria-hidden="true" />
-        <div className={meStyles.sheetHead}>
-          <h2 id={titleId} className={meStyles.sheetTitle}>
+    <dialog ref={dialog} className={sheet.sheet} aria-labelledby={titleId} onClose={onClosed} {...backdrop}>
+      <div className={sheet.sheetContent}>
+        <span className={sheet.handle} aria-hidden="true" />
+        <div className={sheet.sheetHead}>
+          <h2 id={titleId} className={sheet.sheetTitle}>
             {m.invite_title()}
           </h2>
-          <button className={meStyles.close} type="button" aria-label={m.form_close()} onClick={close}>
+          <button className={sheet.close} type="button" aria-label={m.form_close()} onClick={close}>
             <CloseIcon />
           </button>
         </div>

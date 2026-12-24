@@ -7,12 +7,12 @@ import { standing } from '../model/balances.ts';
 import type { SummaryIcon } from '../model/groupSummary.ts';
 import { formatCents } from '../model/money.ts';
 import { listPhoneGroups, type PhoneGroup, subscribePhoneGroups } from '../storage/phoneGroups.ts';
+import sheet from '../styles/sheet.module.css';
 import { groupEmojiImageUrl } from '../sync/client.ts';
 import glyph from './EmojiGlyph.module.css';
 import { Mascot } from './EmojiGlyph.tsx';
 import { CloseIcon } from './FormFrame.tsx';
 import styles from './GroupsSheet.module.css';
-import sheet from './Me.module.css';
 import { useBackdropClose } from './useBackdropClose.ts';
 
 interface GroupsSheetProps {
