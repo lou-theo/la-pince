@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { change } from '../testing/fake-server.ts';
 import { liveOperations, type OperationView } from './group.ts';
 import {
+  addedEqually,
   amountCarried,
   carriedFields,
   chosenExpense,
@@ -148,6 +149,93 @@ describe('a new income', () => {
         ],
       },
     });
+  });
+});
+
+describe('what the first step adds', () => {
+  const three = { type: 'checkAll', members: [alice, bruno, chloe] } as const;
+  const wine = (discount: boolean) =>
+    ({ type: 'item', index: undefined, item: { label: 'Vin', amount: '4', members: [alice], ...(discount ? { discount } : {}) } }) as const;
+  const typed = (value: string) => ({ type: 'memberAmount', member: alice, value }) as const;
+  const start = (kind: 'expense' | 'income', ...actions: OperationFormAction[]) =>
+    actions.reduce(operationFormReducer, kind === 'income' ? blank() : newExpense({ id, me: bruno, today }));
+  const written = (state: FormState) => {
+    const read = readForm(state, { revisionId: revisionIdSchema.parse('rev'), author: bruno });
+    if (!read.ok) {
+      throw new Error(JSON.stringify(read.errors));
+    }
+    return read.value;
+  };
+
+  it.each(['expense', 'income'] as const)(
+    'is equal shares to the cent, %s, whatever the split’s step holds, as if it had never been opened',
+    (kind) => {
+      const plain = start(kind, title('Bar'), amount('10,01'), three);
+      const precised: readonly (readonly OperationFormAction[])[] = [
+        [{ type: 'tab', mode: 'amounts' }, typed('4')],
+        [{ type: 'tab', mode: 'amounts' }, typed('40')],
+        [
+          { type: 'tab', mode: 'weights' },
+          { type: 'weight', member: alice, step: 1 },
+        ],
+        [{ type: 'tab', mode: 'amounts' }, wine(false), typed('1')],
+      ];
+      for (const actions of precised) {
+        const held = actions.reduce(operationFormReducer, plain);
+        expect(written(addedEqually(held))).toStrictEqual(written(plain));
+        expect(eachShare(addedEqually(held))).toStrictEqual({ low: 333, high: 334 });
+        // The form keeps the split: nothing of it is lost for who goes back to it.
+        expect(isCustomized(held)).toBe(true);
+      }
+    },
+  );
+
+  it('leaves a discount out, the whole amount typed being shared', () => {
+    const steps = [title('Pizzas'), amount('20'), three, { type: 'tab', mode: 'amounts' }, wine(true)] as const;
+    expect(written(addedEqually(start('expense', ...steps)))).toMatchObject({ entry: { version: 1, total: 2_000 } });
+    expect(written(addedEqually(start('income', ...steps)))).toMatchObject({ entry: { version: 1, total: 2_000 } });
+    // Typed again at the discount or under it, the amount is still the one typed.
+    for (const [typedAgain, total] of [
+      ['30', 3_000],
+      ['4', 400],
+      ['3', 300],
+    ] as const) {
+      expect(written(addedEqually(start('income', ...steps, amount(typedAgain))))).toMatchObject({ entry: { version: 1, total } });
+    }
+  });
+
+  it('adds what was received when a share below zero raised the amount, until another is typed', () => {
+    const { act, link } = form([pizzas]);
+    act(amount('5'));
+    link('Pizzas');
+    const raised = act({ type: 'memberAmount', member: bruno, value: '6,66' });
+    expect(raised.amount).toBe('13,33');
+    expect(written(addedEqually(raised))).toMatchObject({ entry: { version: 1, total: 500 } });
+    // The same amount again too, once typed.
+    for (const [typedAgain, total] of [
+      ['6', 600],
+      ['13,33', 1_333],
+    ] as const) {
+      expect(written(addedEqually(act(amount(typedAgain))))).toMatchObject({ entry: { version: 1, total } });
+    }
+  });
+
+  it('shares the sum of the amounts typed for all while the amount is left empty, and waits for one otherwise', () => {
+    const partly = start('expense', title('Bar'), three, { type: 'tab', mode: 'amounts' }, typed('4'));
+    expect(() => written(addedEqually(partly))).toThrow(/"amount":"required"/);
+    const rest = [bruno, chloe].map((member) => ({ type: 'memberAmount', member, value: '2,75' }) as const);
+    expect(written(addedEqually(rest.reduce(operationFormReducer, partly)))).toMatchObject({
+      entry: { total: 950, lines: [{ weight: 1 }, { weight: 1 }, { weight: 1 }] },
+    });
+  });
+
+  it('keeps the split of the expense an income follows, and what everyone answered on an expense to complete', () => {
+    const { link, act } = form([chalet]);
+    link('Chalet');
+    const following = act(amount('60'));
+    expect(addedEqually(following)).toBe(following);
+    const waiting: FormState = { ...start('expense', amount('30'), three), toComplete: true };
+    expect(addedEqually(waiting)).toBe(waiting);
   });
 });
 

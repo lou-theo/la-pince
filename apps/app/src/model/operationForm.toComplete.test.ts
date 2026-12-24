@@ -185,7 +185,7 @@ describe('what an expense to complete counts', () => {
   });
 
   it('refuses no one checked, and says nothing of what is missing then', () => {
-    const form = apply(opened(v3(6_000)), { type: 'uncheckAll' });
+    const form = apply(opened(v3(6_000)), { type: 'uncheckAll', members: four });
     expect(readEntry(form)).toMatchObject({ ok: false });
     expect(splitHeading(form)).toBeUndefined();
   });
@@ -296,7 +296,7 @@ describe('the pizzas, dish by dish', () => {
 
   it('leaves common costs to give once nobody is checked, whoever is checked again', () => {
     for (const sharers of [four, [me, basile]]) {
-      const form = apply(give(opened(pizzas()), DELIVERY, ...sharers), { type: 'uncheckAll' }, { type: 'checkAll', members: four });
+      const form = apply(give(opened(pizzas()), DELIVERY, ...sharers), { type: 'uncheckAll', members: four }, { type: 'checkAll', members: four });
       expect(form.items[DELIVERY]?.members).toStrictEqual([]);
     }
   });

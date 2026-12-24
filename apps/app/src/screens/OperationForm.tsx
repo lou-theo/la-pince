@@ -15,11 +15,12 @@ import {
 } from '../model/captureViewer.ts';
 import { localDay } from '../model/dates.ts';
 import { type EmojiRow, emojiRows, historyOf } from '../model/emojiPicker.ts';
-import { carriedFields, losesByCarrying } from '../model/incomeForm.ts';
+import { addedEqually, carriedFields, losesByCarrying } from '../model/incomeForm.ts';
 import { keptSections, type ProbableMembers, probableMembers, selectionOrder } from '../model/members.ts';
-import { formatCents } from '../model/money.ts';
-import { type FormState, hasChanged, isCustomized, typedTotal } from '../model/operationForm.ts';
+import { centsToInput, formatCents } from '../model/money.ts';
+import { eachShare, type FormState, hasChanged, typedTotal } from '../model/operationForm.ts';
 import { restQuestion } from '../model/restQuestion.ts';
+import { splitGap } from '../model/split.ts';
 import { readyToSplit, type TicketCaptures } from '../model/ticketCaptures.ts';
 import { capturesToKeep, paidLine, readLines, readLinesOn } from '../model/ticketImport.ts';
 import { CaptureViewing } from './CaptureViewer.tsx';
@@ -33,7 +34,8 @@ import styles from './OperationForm.module.css';
 import { PayerCase, PayerSheet } from './PayerSheet.tsx';
 import { RestQuestionSheet } from './RestQuestionSheet.tsx';
 import { SplitField } from './SplitField.tsx';
-import { SplitCard, SplitStep } from './SplitStep.tsx';
+import { SplitStep, WaitingCard } from './SplitStep.tsx';
+import { StepActions } from './StepActions.tsx';
 import { ExpenseTags, type TagForm, useTagForm } from './TagRow.tsx';
 import { ExpenseBand, KeptBand, ReceiptCard } from './TicketBand.tsx';
 import { FROM_TAB, type OperationType } from './TypeTabs.tsx';
@@ -58,8 +60,8 @@ interface OperationFormProps {
 }
 
 /**
- * Form of an expense, new or to modify, on the whole screen, in two steps: the expense and who shares it, saved at once in equal shares; then, if
- * asked, the split in amounts or in shares. Saved, it opens the expense's detail.
+ * Form of an expense, new or to modify, on the whole screen, in two steps: the expense and who shares it, which adds it in equal shares whatever the
+ * other step holds; then, if asked, the split in amounts or in shares, saved from there. Saved, it opens the expense's detail.
  */
 export function OperationForm({ view, initial, opened = initial, refunded = 0, editing, back = '/' }: OperationFormProps): ReactNode {
   const formRef = useRef<HTMLFormElement>(null);
@@ -130,6 +132,8 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
   const tags = useTagForm({ view, initial, editing, receipt: importing, emojiOf: (current) => rowOf(current.title, current.emoji).selected });
   const frame = useOperationForm(view, initial, editing ? `/operations/${initial.id}` : back, formRef, {
     opened,
+    // The lines read on a receipt are the split itself: its first step only leads to them.
+    saves: editing || importing || split.shown ? undefined : addedEqually,
     steps: split.steps,
     asks: {
       question: (current) => restQuestion(current, { opened: first, saved: editing, onSplit: split.shown }),
@@ -468,7 +472,6 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
     );
   }
 
-  const customized = isCustomized(state);
   return (
     <>
       <ExpenseStep
@@ -483,8 +486,7 @@ export function OperationForm({ view, initial, opened = initial, refunded = 0, e
         tags={tags}
         catalogLoad={catalogLoad}
         heading={editing ? m.form_edit_expense() : m.form_new_expense()}
-        chooseType={!editing}
-        submit={customized || editing ? action : m.form_add_equal()}
+        editing={editing}
         onSplit={split.start}
         onType={(type) => {
           if (type === 'reimbursement') {
@@ -656,10 +658,8 @@ interface ExpenseStepProps {
   readonly tags: TagForm;
   readonly catalogLoad: EmojiCatalogLoad;
   readonly heading: string;
-  /** Whether the band shows the tabs of the types and the expense can be filled from a receipt: on a new expense only. */
-  readonly chooseType: boolean;
-  /** The label of the button that saves the expense. */
-  readonly submit: string;
+  /** Whether the expense is already saved: no tabs of the types nor card of a receipt then, and its split is saved as it stands. */
+  readonly editing: boolean;
   /** Opens the split's step. */
   readonly onSplit: () => void;
   /** Leaves for the form of another type, from its tab. */
@@ -675,10 +675,7 @@ interface ExpenseStepProps {
   readonly question: ReactNode;
 }
 
-/**
- * The expense's step: what, how much, its emoji, who paid, when and who shares it; a customized split shows in a card, and the buttons stay at the
- * bottom.
- */
+/** The expense's step: what, how much, its emoji, who paid, when and who shares it, its buttons staying at the bottom. */
 function ExpenseStep({
   view,
   frame,
@@ -691,8 +688,7 @@ function ExpenseStep({
   tags,
   catalogLoad,
   heading,
-  chooseType,
-  submit,
+  editing,
   onSplit,
   onType,
   refunded,
@@ -702,9 +698,8 @@ function ExpenseStep({
   onTouch,
   question,
 }: ExpenseStepProps) {
-  const { state, dispatch, errors } = frame;
+  const { state, saved, judged, dispatch, errors } = frame;
   const ids = { title: useId(), amount: useId(), date: useId(), payer: useId(), split: useId() };
-  const customized = isCustomized(state);
   const payerSheet = useRef<HTMLDialogElement>(null);
   const payerOpener = useRef<HTMLButtonElement>(null);
   // Several payers are chosen in the sheet's second mode, which it opens on while there are co-payers.
@@ -716,23 +711,25 @@ function ExpenseStep({
     setViewing(undefined);
   }
   const paid = shown || kept !== undefined ? paidLine(state) : undefined;
+  const gap = editing ? splitGap(state) : undefined;
   return (
     <>
-      <FormBar frame={frame} heading={heading} {...(chooseType ? { type: { current: 'expense', onChoose: onType } } : {})} />
+      <FormBar frame={frame} heading={heading} {...(editing ? {} : { type: { current: 'expense', onChoose: onType } })} />
       {question}
       <form
         id={frame.formId}
         ref={formRef}
         className={`${styles.form ?? ''} ${styles.withActions ?? ''}`}
+        data-gap={gap !== undefined}
         onSubmit={frame.save}
         noValidate
         inert={frame.sending}
       >
         {shown ? (
           <ReceiptBand receipt={receipt} state={state} photos={view.edit.photos} onView={setViewing} />
-        ) : chooseType ? (
+        ) : editing ? null : (
           <ReceiptCard onOpen={receipt.openGallery} />
-        ) : null}
+        )}
         {kept === undefined ? null : (
           <KeptBand
             captures={kept.captures}
@@ -763,7 +760,7 @@ function ExpenseStep({
           <PayerCase
             id={ids.payer}
             view={view}
-            state={state}
+            state={judged}
             errors={errors}
             opener={payerOpener}
             onOpen={() => {
@@ -788,8 +785,7 @@ function ExpenseStep({
           {...(sections === undefined ? {} : { sections })}
           onTouch={onTouch}
         />
-        {/* The lines read are the split itself, said on its step: the card would count them as amounts set apart before any is given. */}
-        {importing ? null : <SplitCard view={view} members={members} state={state} dispatch={dispatch} shortName={shortName} />}
+        {state.toComplete === true ? <WaitingCard view={view} members={members} state={state} shortName={shortName} /> : null}
         <QueueErrorLine error={frame.queueError} />
         {importing ? (
           <div className={styles.actions}>
@@ -799,20 +795,17 @@ function ExpenseStep({
             </button>
           </div>
         ) : (
-          <div className={styles.actions}>
-            <button className={styles.primary} type="submit" aria-disabled={!frame.valid} disabled={frame.sending}>
-              {frame.sending ? m.form_saving() : submit}
-            </button>
-            {/* Grey under two members, without moving: a split of one member has nothing to precise. */}
-            <button
-              className={styles.secondary}
-              type="button"
-              disabled={frame.sending || (!customized && state.checked.length < 2)}
-              onClick={onSplit}
-            >
-              {customized ? m.form_modify_split() : m.form_precise()}
-            </button>
-          </div>
+          <StepActions
+            state={state}
+            submit={editing ? m.form_save() : addLabel(saved)}
+            valid={frame.valid}
+            sending={frame.sending}
+            {...(gap === undefined ? {} : { gap })}
+            onEqualize={() => {
+              dispatch({ type: 'equalize' });
+            }}
+            onSplit={onSplit}
+          />
         )}
       </form>
       {/* Outside the form: its buttons are not the form's own, and those who look for the avatars of « Pour qui » in the form find them alone. */}
@@ -821,7 +814,7 @@ function ExpenseStep({
         opener={payerOpener}
         view={view}
         members={members}
-        state={state}
+        state={judged}
         errors={errors}
         shortName={shortName}
         dispatch={dispatch}
@@ -856,4 +849,17 @@ function ExpenseStep({
       )}
     </>
   );
+}
+
+/** « Ajouter · 7,80 € chacun »: the part of each in equal shares; alone, or while no part can be worked out, the words only. */
+function addLabel(saved: FormState): string {
+  if (saved.checked.length === 1) {
+    return m.form_add();
+  }
+  const each = eachShare(saved);
+  return each === undefined
+    ? m.form_add_equal()
+    : each.low === each.high
+      ? m.form_add_each({ amount: formatCents(each.low) })
+      : m.form_add_each_range({ low: centsToInput(each.low), high: formatCents(each.high) });
 }

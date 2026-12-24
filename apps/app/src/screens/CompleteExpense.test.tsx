@@ -89,7 +89,7 @@ describe('an answer that could not be added', () => {
     elsewhere(opened, dishes({ calzone: ['m3'] }));
     await takeCalzone(opened);
     expect(plain(await screen.findByRole('alert'))).toBe('Mes choix ne sont pas enregistrés. Chloé a pris « Calzone » entre-temps.');
-    expect(page()).toContain('Il reste 20,00 € à attribuer. Il ne manque que moi.');
+    expect(page()).toContain('Reste à attribuer20,00 €Il ne manque que moi.');
     const concerned = screen.getAllByRole('listitem').filter((line) => line.className.includes('concerned'));
     expect(concerned.map(plain)).toStrictEqual([expect.stringMatching(/^Calzone/)]);
     await opened.user.click(screen.getByRole('button', { name: 'Fermer' }));
@@ -149,7 +149,7 @@ describe('an answer that could not be added', () => {
     });
     await opened.user.click(await screen.findByRole('link', { name: /^Bar/ }));
     await waitFor(() => {
-      expect(page()).toContain('Il reste 20,00 € à attribuer.');
+      expect(page()).toContain('Reste à attribuer20,00 €');
       expect(page()).not.toContain("En attente d'envoi");
     });
     expect(refusal()).toBeNull();
@@ -185,12 +185,11 @@ describe('an answer that could not be added', () => {
 describe('« Partager à 3 » on the detail', () => {
   const rest = () => bar(amounts({ m1: 2_000, m2: 2_000, m3: 1_530 }));
 
-  it('says what each gets and that the expense then counts, shares it and completes the expense', async () => {
+  it('asks in its title, shares it and completes the expense', async () => {
     const { user, posted } = await open([rest()]);
-    expect(page()).toContain('Il reste 4,70 € à attribuer');
+    expect(page()).toContain('Reste à attribuer4,70 €');
     await user.click(screen.getByRole('button', { name: 'Partager à 3' }));
     const sheet = screen.getByRole('dialog', { name: /Partager 4,70.€ à 3/ });
-    expect(plain(sheet)).toContain('1,56 € ou 1,57 € chacun. La dépense sera complète et comptera dans les soldes.');
     await user.click(within(sheet).getByRole('button', { name: 'Partager à 3' }));
     await waitFor(() => {
       expect(posted).toMatchObject([{ basedOn: { as: 'written' }, entry: { version: 2, items: [{ amount: 470, common: true, members: all }] } }]);

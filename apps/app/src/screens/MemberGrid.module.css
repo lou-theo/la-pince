@@ -2,7 +2,7 @@
 .sectionTitle {
   composes: heading from '../styles/shapes.module.css';
 
-  margin: var(--space-3) 0 var(--space-1);
+  margin: 0;
 }
 
 /* The grid of avatars to touch: who shares an expense, who paid it. */

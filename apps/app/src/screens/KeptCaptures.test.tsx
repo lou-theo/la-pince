@@ -155,7 +155,7 @@ describe('the captures kept with an expense, in « Modifier la dépense »', () 
   it('shows them in a band, opens the viewer on the one touched, and its line on the sheet of its separate amount', async () => {
     serve({ [first]: 'kept', [second]: 'kept' });
     const { user } = await open();
-    expect(within(await band()).getByText('gardées avec la dépense')).toBeDefined();
+    await band();
     await waitFor(() => {
       expect(screen.getAllByRole('img', { name: /^Capture \d$/ })).toHaveLength(2);
     });
@@ -179,7 +179,7 @@ describe('the captures kept with an expense, in « Modifier la dépense »', () 
     });
     await user.click(screen.getByRole('button', { name: 'Modifier la répartition' }));
     expect(await screen.findByRole('button', { name: 'Voir la capture 2' })).toBeDefined();
-    expect(screen.queryByText(/sera gardée|seront gardées/)).toBeNull();
+    expect(screen.queryByText(/pas gardée/)).toBeNull();
   });
 
   it('takes a capture out: the lines read on it alone leave, their amount to the rest, and the version saved no longer cites it', async () => {
@@ -221,7 +221,7 @@ describe('the captures kept with an expense, in « Modifier la dépense »', () 
     const offline = within(within(viewer()).getByRole('region', { name: 'Capture 2' }));
     expect(offline.getByText('Visible une fois en ligne')).toBeDefined();
     // Its list is kept when its reading is on the phone.
-    expect(offline.getByText('Lu sur la capture 2')).toBeDefined();
+    expect(offline.getByRole('group', { name: 'Lu sur la capture 2' })).toBeDefined();
     await user.click(within(viewer()).getByRole('button', { name: 'Fermer' }));
     cutNetwork();
     serve({ [first]: 'kept', [second]: 'kept' });
@@ -251,9 +251,8 @@ describe('the captures kept with an expense, in « Modifier la dépense »', () 
     const slide = within(viewer()).getByRole('region', { name: 'Capture 2' });
     expect(within(slide).getByText('Capture introuvable')).toBeDefined();
     expect(within(slide).getByText('Elle ne reviendra pas : retire-la de la dépense.')).toBeDefined();
-    // Neither its reading nor a picture on this phone: no legend of the frames, no list.
-    expect(within(slide).queryByText('Lu sur la capture 2')).toBeNull();
-    expect(within(slide).queryByText('Plat')).toBeNull();
+    // Neither its reading nor a picture on this phone: no list.
+    expect(within(slide).queryByRole('group')).toBeNull();
     await user.click(within(slide).getByRole('button', { name: 'Retirer la capture' }));
     // Its reading lost with it, no line read on it alone: nothing leaves.
     expect(
@@ -371,7 +370,6 @@ describe('a capture added to an expense saved with its captures', () => {
     // Read on the split's step: both captures, the total now checked against the amount typed.
     const split = await screen.findByRole('region', { name: '2 captures · total contrôlé' });
     expect(within(split).getByText('Capture 2 ajoutée : 2 lignes nouvelles.')).toBeDefined();
-    expect(within(split).getByText('2 captures seront gardées, visibles par tout le groupe.')).toBeDefined();
     expect(screen.getByText('1 plat à attribuer')).toBeDefined();
     // Neither cross nor bin on the capture kept while the one added waits to be saved.
     await user.click(within(split).getByRole('button', { name: 'Voir la capture 1' }));
@@ -410,7 +408,6 @@ describe('a capture added to an expense saved with its captures', () => {
     await user.upload(gallery(), picture('haut.png'));
     const split = await screen.findByRole('region', { name: /^2 captures · / });
     expect(within(split).getByText('Capture 2 : rien de nouveau, pas gardée.')).toBeDefined();
-    expect(within(split).getByText('1 capture sera gardée, visible par tout le groupe.')).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
     await waitFor(() => {
       expect(posted).toHaveLength(1);
@@ -523,8 +520,7 @@ describe('a capture added to an expense saved with its captures', () => {
     expect(screen.getByText('Retirer la capture 2 ?')).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Retirer et ajouter' }));
     await user.upload(gallery(), picture('bas.png'));
-    const split = await screen.findByRole('region', { name: '2 captures · total contrôlé' });
-    expect(within(split).getByText('2 captures seront gardées, visibles par tout le groupe.')).toBeDefined();
+    await screen.findByRole('region', { name: '2 captures · total contrôlé' });
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
     await waitFor(() => {
       expect(posted).toHaveLength(1);

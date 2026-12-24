@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
 import { seedTags } from '../src/tags.ts';
-import { appUrl, fillTitle, openAs, openTab, synced, test, wake } from './app.ts';
+import { addEqually, appUrl, fillTitle, leaveMeOut, openAs, openTab, synced, test, wake } from './app.ts';
 
 const row = (page: Page) => page.getByRole('group', { name: 'Étiquettes', exact: true });
 
@@ -17,10 +17,10 @@ async function newExpense(page: Page, title: string): Promise<void> {
 /** Types the amount, shares it equally between Agathe and Basile and saves, the detail of the expense shown. */
 async function saveFor(page: Page, title: string, amount: string): Promise<void> {
   await page.getByLabel('Montant', { exact: true }).fill(amount);
-  await page.getByRole('button', { name: 'Personne', exact: true }).click();
+  await leaveMeOut(page);
   await page.getByRole('button', { name: /^Agathe( \(moi\))?$/ }).click();
   await page.getByRole('button', { name: 'Basile', exact: true }).click();
-  await page.getByRole('button', { name: 'Ajouter à parts égales', exact: true }).click();
+  await page.getByRole('button', { name: addEqually }).click();
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
 }
 

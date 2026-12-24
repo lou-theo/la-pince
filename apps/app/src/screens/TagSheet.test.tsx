@@ -9,6 +9,7 @@ import { tag as testTag, testTaggedGroup } from '../testing/group.ts';
 import { rememberMember } from '../testing/groupDb.ts';
 import { cutNetwork, restoreNetwork } from '../testing/network.ts';
 import { renderApp } from '../testing/render.tsx';
+import { addEqually } from '../testing/text.ts';
 
 const token = 'demo-token-of-the-tag-sheet-tests-00000';
 const api = (path: string) => `/api/groups/${token}${path}`;
@@ -87,7 +88,7 @@ async function save(user: ReturnType<typeof userEvent.setup>, posted: Operation[
   await user.click(screen.getByRole('button', { name: 'OK' }));
   await user.type(screen.getByLabelText('Quoi'), 'Sortie');
   await user.type(screen.getByLabelText('Montant'), '10');
-  await user.click(screen.getByRole('button', { name: 'Ajouter à parts égales' }));
+  await user.click(screen.getByRole('button', { name: addEqually }));
   await waitFor(() => {
     expect(posted).toHaveLength(1);
   });

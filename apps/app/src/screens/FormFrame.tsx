@@ -26,6 +26,10 @@ const draft = revisionIdSchema.parse('draft');
 /** What the form of an operation shares with every form: its state, its errors once a save was tried, saving and leaving. */
 export interface OperationFormFrame {
   readonly state: FormState;
+  /** What saving from the step shown writes (`OperationFormOptions.saves`). */
+  readonly saved: FormState;
+  /** The form the `errors` are those of: `saved`, or the whole one once another step sent back here. */
+  readonly judged: FormState;
   readonly dispatch: (action: OperationFormAction) => void;
   /** Whether the form reads as an operation, which greys the button while it does not. */
   readonly valid: boolean;
@@ -60,6 +64,8 @@ interface OperationFormOptions {
   readonly opened?: FormState;
   /** The form as it shows and saves, when a part of it is worked out from the group (`resolveIncome`); the state held otherwise. */
   readonly resolve?: (state: FormState) => FormState;
+  /** What the step shown saves, when it is not the whole form (`addedEqually`): the form keeps the rest, for a save that fails or a step gone back to. */
+  readonly saves?: ((state: FormState) => FormState) | undefined;
   /** The steps of a form in several. */
   readonly steps?: FormSteps;
   /** What to ask before the form is saved, `step` being the one it is asked on: another one shown takes the question away. */
@@ -94,6 +100,7 @@ export function useOperationForm(
   {
     opened: openedAs,
     resolve,
+    saves,
     steps,
     asks,
     onSaved,
@@ -109,7 +116,9 @@ export function useOperationForm(
   const state = resolve === undefined ? held : resolve(held);
   // As opened: a parent may pass a new `initial` when the group is read again, which is not a change made here.
   const [opened] = useState(openedAs ?? initial);
-  const [submitted, setSubmitted] = useState(false);
+  // The last save tried, and the form it wrote when that was the whole one: the errors shown are those of that form, on whatever step they send back
+  // to, until it is corrected there.
+  const [tried, setTried] = useState<{ readonly whole?: FormState }>();
   const [sending, setSending] = useState(false);
   // A state is read at the next render: a second save in the same frame would get through it.
   const working = useRef(false);
@@ -128,10 +137,12 @@ export function useOperationForm(
   if (askedOn !== undefined && askedOn !== asks?.step) {
     setAskedOn(undefined);
   }
+  const saved = saves?.(state) ?? state;
   // Judged as its answers save it: what is left to nobody is asked, the other errors are told first.
-  const question = asks?.question(state);
-  const judged = question?.waiting ?? question?.shared ?? state;
-  const read = readForm(asSaved(judged), { revisionId: draft, author: view.me });
+  const question = asks?.question(saved);
+  const readAs = (form: FormState, asked = asks?.question(form)) =>
+    readForm(asSaved(asked?.waiting ?? asked?.shared ?? form), { revisionId: draft, author: view.me });
+  const read = readAs(saved, question);
   // A new version waits for what was typed to be saved or given up; a form opened and left as it was reloads as it was.
   const changed = captures || hasChanged(opened, state);
   useHoldUpdate(sending || changed);
@@ -141,7 +152,7 @@ export function useOperationForm(
     if (waiting) {
       return;
     }
-    setSubmitted(true);
+    setTried(saves === undefined ? { whole: held } : {});
     if (!read.ok) {
       await steps?.show(read.errors);
       // The messages appear under their fields, maybe out of sight on a phone: the first field in error takes the focus.
@@ -154,7 +165,7 @@ export function useOperationForm(
       setAskedOn(asks?.step);
       return;
     }
-    await send(state);
+    await send(saved);
   };
 
   const send = async (form: FormState) => {
@@ -191,12 +202,17 @@ export function useOperationForm(
     }
   };
 
+  // Errors wait for a first attempt to save, so that an empty form does not open in red.
+  const judged = tried?.whole === held ? state : saved;
+  const told = tried === undefined ? undefined : judged === saved ? read : readAs(judged);
+
   return {
     state,
+    saved,
+    judged,
     dispatch,
     valid: read.ok && !waiting,
-    // Errors wait for a first attempt to save, so that an empty form does not open in red.
-    errors: submitted && !read.ok ? read.errors : {},
+    errors: told === undefined || told.ok ? {} : told.errors,
     formId,
     save: (event) => void save(event),
     sending,

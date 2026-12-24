@@ -1,10 +1,10 @@
-import { memberIdSchema, memberSchema } from '@la-pince/core';
+import { type MemberId, memberIdSchema, memberSchema } from '@la-pince/core';
 import { describe, expect, it } from 'vitest';
 
 import { change } from '../testing/fake-server.ts';
 import { testTaggedGroup } from '../testing/group.ts';
 import { liveOperations } from './group.ts';
-import { isBlankProfile, keptSections, PROBABLE_MEMBERS, probableMembers, selectionOrder } from './members.ts';
+import { groupChoice, isBlankProfile, keptSections, PROBABLE_MEMBERS, probableMembers, selectionOrder } from './members.ts';
 
 const members = ['Alice', 'Bruno', 'Chloé', 'Denis', 'Emma'].map((name, index) => memberSchema.parse({ id: `m${String(index + 1)}`, name }));
 const names = (order: readonly { name: string }[]) => order.map((member) => member.name);
@@ -152,5 +152,21 @@ describe('keptSections', () => {
     );
     expect(sections.probable.map(({ id }) => id)).toStrictEqual(['m1', 'm2', 'm3']);
     expect(sections.others.map(({ id }) => id)).toStrictEqual(['m5', 'm4']);
+  });
+});
+
+describe('groupChoice', () => {
+  const [me, alice, chloe] = ['m2', 'm1', 'm3'].map((member) => memberIdSchema.parse(member)) as [MemberId, MemberId, MemberId];
+
+  it('checks everyone while nobody else than me is, me included', () => {
+    expect(groupChoice([me, alice, chloe], [], me)).toStrictEqual({ type: 'checkAll', members: [me, alice, chloe] });
+    expect(groupChoice([me, alice, chloe], [me], me)).toStrictEqual({ type: 'checkAll', members: [me, alice, chloe] });
+    // Someone checked in another group does not count.
+    expect(groupChoice([alice], [me, chloe], me)).toStrictEqual({ type: 'checkAll', members: [alice] });
+  });
+
+  it('clears the others as soon as one is checked, never me', () => {
+    expect(groupChoice([me, alice, chloe], [me, chloe], me)).toStrictEqual({ type: 'uncheckAll', members: [alice, chloe] });
+    expect(groupChoice([alice, chloe], [alice], me)).toStrictEqual({ type: 'uncheckAll', members: [alice, chloe] });
   });
 });

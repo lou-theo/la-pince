@@ -125,8 +125,8 @@ interface CaptureViewerProps {
 
 /**
  * The viewer of the captures, on the whole screen, a native modal dialog opened as it mounts: one capture at a time, slid from one to the next by
- * the browser's own scrolling, each at the screen's width, its rows framed by what they were read as, and under it the list of what was read,
- * with the number of its lines and the state of the total.
+ * the browser's own scrolling, each at the screen's width, its rows framed by what they were read as, and under it what was read, in the same
+ * colours.
  */
 function CaptureViewer({ receipt, state, today, start, onLine, onRemove, onClosed }: CaptureViewerProps): ReactNode {
   const { captures, picture, missing } = receipt;
@@ -300,18 +300,19 @@ function CaptureViewer({ receipt, state, today, start, onLine, onRemove, onClose
   );
 }
 
-const LEGEND: readonly FrameKind[] = ['dish', 'fee', 'discount', 'sum', 'info', 'alreadyRead'];
+/** The groups of the list under a capture, in their order. */
+const GROUPS: readonly FrameKind[] = ['info', 'alreadyRead', 'dish', 'fee', 'discount', 'sum'];
 
-const legendText: Record<FrameKind, () => string> = {
-  dish: m.viewer_dish,
+const groupText: Record<FrameKind, () => string> = {
+  dish: m.viewer_dishes,
   fee: m.viewer_fee,
-  discount: m.viewer_discount,
+  discount: m.viewer_discounts,
   sum: m.viewer_sum,
   info: m.viewer_info,
   alreadyRead: m.viewer_already_read,
 };
 
-/** One capture: its picture at the screen's width, scrolled down when taller, its rows framed, the legend, and the list of what was read. */
+/** One capture: its picture at the screen's width, scrolled down when taller, its rows framed, and what was read, grouped under the colour of its frame. */
 function Slide({
   capture,
   rank,
@@ -340,8 +341,6 @@ function Slide({
 }) {
   const { ocr } = capture;
   const frames = view?.frames ?? [];
-  // The discount only when the capture has one: most orders have none.
-  const legend = LEGEND.filter((kind) => kind !== 'discount' || frames.some((frame) => frame.kind === 'discount'));
   const lines = view?.lines ?? [];
   const shown = url !== undefined && ocr !== undefined;
   return (
@@ -386,33 +385,18 @@ function Slide({
           </svg>
         )}
       </div>
-      {/* The colours of frames not drawn, and the list of a reading not on this phone, say nothing. */}
-      {shown ? (
-        <ul className={styles.legend} aria-label={m.viewer_legend()}>
-          {legend.map((kind) => (
-            <li key={kind} className={styles.legendItem}>
-              <span className={styles.swatch} data-kind={kind} aria-hidden="true" />
-              {legendText[kind]()}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      {/* The list of a reading not on this phone says nothing. */}
       {view === undefined && missing !== undefined ? null : (
-        <div className={styles.panel}>
-          <div className={styles.panelHead}>
-            <h2 className={styles.panelTitle}>{m.ticket_read_on({ rank: String(rank) })}</h2>
-            {view === undefined ? null : <ListState view={view} />}
-          </div>
+        <div className={styles.panel} role="group" aria-label={m.ticket_read_on({ rank: String(rank) })}>
           {view === undefined ? null : lines.length === 0 ? (
             <p className={styles.nothing}>{m.viewer_nothing()}</p>
           ) : (
-            <ul className={styles.lines}>
-              {lines.map((line) => (
-                <li key={line.row}>
-                  <Line line={line} today={today} {...(onLine === undefined ? {} : { onLine })} />
-                </li>
-              ))}
-            </ul>
+            GROUPS.map((kind) => {
+              const group = lines.filter((line) => frameKind(line.role, line.alreadyRead) === kind);
+              return group.length === 0 ? null : (
+                <LineGroup key={kind} kind={kind} lines={group} view={view} today={today} {...(onLine === undefined ? {} : { onLine })} />
+              );
+            })
           )}
         </div>
       )}
@@ -445,27 +429,57 @@ function Absent({ missing, onRemove }: { readonly missing: MissingCapture; reado
   );
 }
 
-/** « 7 lignes », and the total when it does not land: « 6,00 € de trop » in red, « il manque 4,50 € ». */
-function ListState({ view }: { readonly view: CaptureView }) {
-  const count = view.lines.length;
-  const { check } = view;
-  const gap =
-    check?.state === 'excess'
-      ? { kind: 'excess', text: m.viewer_excess({ amount: formatCents(check.cents) }) }
-      : check?.state === 'missing'
-        ? { kind: 'missing', text: m.viewer_missing({ amount: formatCents(check.cents) }) }
-        : undefined;
+/**
+ * The lines read as one kind, under its colour and its name: the restaurant, the number and the day on one line, anything else a line each; beside
+ * the total, how far the lines are from it.
+ */
+function LineGroup({
+  kind,
+  lines,
+  view,
+  today,
+  onLine,
+}: {
+  readonly kind: FrameKind;
+  readonly lines: readonly ViewerLine[];
+  readonly view: CaptureView;
+  readonly today: string;
+  readonly onLine?: (index: number, opener: HTMLElement) => void;
+}) {
+  const titleId = useId();
   return (
-    <span className={styles.panelCount}>
-      {count === 1 ? m.viewer_lines_one() : m.viewer_lines({ count: String(count) })}
-      {gap === undefined ? null : (
-        <>
-          {' · '}
-          <span className={styles.gap} data-kind={gap.kind}>
-            {gap.text}
-          </span>
-        </>
+    <div className={styles.group}>
+      <div className={styles.groupHead}>
+        <span className={styles.swatch} data-kind={kind} aria-hidden="true" />
+        <h2 id={titleId} className={styles.groupTitle}>
+          {groupText[kind]()}
+        </h2>
+        {kind === 'sum' ? <TotalGap check={view.check} /> : null}
+      </div>
+      {kind === 'info' ? (
+        <p className={styles.infos}>{lines.map((line) => lineLabel(line, today)).join(' · ')}</p>
+      ) : (
+        <ul className={styles.lines} aria-labelledby={titleId}>
+          {lines.map((line) => (
+            <li key={line.row}>
+              <Line line={line} today={today} {...(onLine === undefined ? {} : { onLine })} />
+            </li>
+          ))}
+        </ul>
       )}
+    </div>
+  );
+}
+
+/** The total when the lines do not land on it: « 6,00 € de trop » in red, « il manque 4,50 € ». */
+function TotalGap({ check }: { readonly check: CaptureView['check'] }) {
+  if (check?.state !== 'excess' && check?.state !== 'missing') {
+    return null;
+  }
+  const said = { amount: formatCents(check.cents) };
+  return (
+    <span className={styles.gap} data-kind={check.state}>
+      {check.state === 'excess' ? m.viewer_excess(said) : m.viewer_missing(said)}
     </span>
   );
 }
@@ -478,7 +492,7 @@ function lineLabel(line: ViewerLine, today: string): string {
   return line.role === 'orderNumber' ? m.viewer_order_number({ number: line.label }) : line.label;
 }
 
-/** A line of the list: its mark, its label, a grey word when it serves, its amount; touched, the separate amount it gives. */
+/** A line of the list: its label, a grey word when it serves, its amount; touched, the separate amount it gives. */
 function Line({
   line,
   today,
@@ -498,12 +512,11 @@ function Line({
         : m.viewer_units({ count: String(line.units.count), each: formatCents(line.units.each) });
   const content = (
     <>
-      <span className={styles.swatch} data-kind={kind} aria-hidden="true" />
       <span className={styles.lineBody}>
         <span className={styles.lineText}>
           <span className={styles.lineLabel}>{lineLabel(line, today)}</span>
           {hint === undefined ? null : <span className={styles.lineHint}>{hint}</span>}
-          {line.role === 'discount' ? <span className={styles.discountTag}>{m.operation_discount()}</span> : null}
+          {line.role === 'discount' && line.alreadyRead ? <span className={styles.discountTag}>{m.operation_discount()}</span> : null}
         </span>
         {line.description === undefined ? null : <span className={styles.lineDescription}>{line.description}</span>}
       </span>

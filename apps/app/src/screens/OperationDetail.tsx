@@ -284,9 +284,10 @@ const WORDS: Record<
 
 /**
  * The top of an operation, shared by its detail and the screen of one of its versions: its emoji, title, day and amount, struck for a deletion
- * (`deletion`, a line that says who deleted it under them), and the expense an income gives money back on, unless that line names it (`followed`);
+ * (`deletion`, a line that says who deleted it under them), and its single payer; the expense an income gives money back on, unless that line names
+ * it (`followed`);
  * what it waited for as that version left it, or between who paid and the split, what the detail says of it as it is now (`notice`);
- * what was given back on an expense as it is now (`refunded`, from the detail alone); whether it waits in the outbox; who paid or received it; how it is split.
+ * what was given back on an expense as it is now (`refunded`, from the detail alone); whether it waits in the outbox; who paid or received it when several did; how it is split.
  */
 export function OperationBody({
   view,
@@ -332,12 +333,23 @@ export function OperationBody({
             {/* An expense with discounts: the amount entered above, what was paid under it (« 20,00 €, 5,00 € payés »). */}
             {entered === paid.total ? null : <p className={styles.day}>{struck(m.operation_paid_amount({ amount: formatCents(paid.total) }))}</p>}
           </div>
-          {operation.refundOf === undefined || followed || awaiting !== undefined ? null : <RefundLine view={view} expense={operation.refundOf} />}
-          {refunded}
+          {/* The amount of a single payer is the total above: read, not shown again. */}
+          {operation.kind === 'reimbursement' || payers.length > 1 ? null : (
+            <p className={styles.payer}>
+              <Avatar member={memberOf(view, operation.entry.payer)} view={view} />
+              <span className={styles.rowName}>
+                {(received ? m.operation_received_by_prefix : m.operation_paid_by_prefix)()}{' '}
+                <strong>{shortName(view, operation.entry.payer, 'object')}</strong>
+              </span>
+              <span className={layout.visuallyHidden}>{formatCents(paid.total)}</span>
+            </p>
+          )}
           <OperationTags view={view} operation={operation} />
         </div>
       </header>
       {deletion}
+      {operation.refundOf === undefined || followed || awaiting !== undefined ? null : <RefundLine view={view} expense={operation.refundOf} />}
+      {refunded}
       {/* As it is now, the notice says what it waits for; deleted, the notice holds an answer refused alone. */}
       {isToComplete(operation) && (notice === undefined || deletion !== undefined) ? <WaitingLine view={view} operation={operation} /> : null}
       {awaiting === undefined ? null : <AwaitingLine expense={awaiting} />}
@@ -360,16 +372,7 @@ export function OperationBody({
             ))}
           </ul>
         </section>
-      ) : (
-        <p className={`${styles.card ?? ''} ${styles.row ?? ''}`}>
-          <Avatar member={memberOf(view, operation.entry.payer)} view={view} />
-          <span className={styles.rowName}>
-            {(received ? m.operation_received_by_prefix : m.operation_paid_by_prefix)()}{' '}
-            <strong>{shortName(view, operation.entry.payer, 'object')}</strong>
-          </span>
-          <span className={styles.rowAmount}>{formatCents(paid.total)}</span>
-        </p>
-      )}
+      ) : null}
       {notice}
       <SplitView view={view} operation={operation} concerned={concerned} />
     </>
@@ -385,8 +388,12 @@ function RefundLine({ view, expense }: { readonly view: GroupView; readonly expe
     return <p className={styles.day}>{m.operation_refund_of_unknown()}</p>;
   }
   return (
-    <Link className={styles.refund} href={`/operations/${expense}`}>
-      {alive === undefined ? m.operation_refund_of_deleted({ title }) : m.operation_refund_of({ title, amount: formatCents(paidSide(alive).total) })}
+    <Link className={`${styles.card ?? ''} ${styles.leadLine ?? ''}`} href={`/operations/${expense}`}>
+      <strong className={styles.leadText}>
+        {alive === undefined
+          ? m.operation_refund_of_deleted({ title })
+          : m.operation_refund_of({ title, amount: formatCents(paidSide(alive).total) })}
+      </strong>
       <Chevron />
     </Link>
   );
@@ -436,13 +443,13 @@ function RevisionLine({ view, operation }: { readonly view: GroupView; readonly 
     );
   }
   return (
-    <Link className={`${styles.card ?? ''} ${styles.revision ?? ''}`} href={`/operations/${operation.id}/historique`}>
+    <Link className={`${styles.card ?? ''} ${styles.leadLine ?? ''}`} href={`/operations/${operation.id}/historique`}>
       {author === undefined ? <img className={styles.mascot} src="/icon.svg" alt="" /> : <ClockIcon />}
-      <span className={styles.revisionText}>
+      <span className={styles.leadText}>
         {words}
         {when === undefined ? null : ` · ${when}`}
       </span>
-      <span className={styles.historyLink}>{m.operation_history_link()}</span>
+      <span className={layout.visuallyHidden}>{m.operation_history_link()}</span>
       <Chevron />
     </Link>
   );
@@ -467,7 +474,7 @@ export function DeletionLine({
   const expense = operation.kind === 'expense';
   const when = recordedAt === undefined ? undefined : formatRecorded(recordedAt, today);
   const words = (
-    <span className={styles.revisionText}>
+    <span className={styles.leadText}>
       {author === undefined ? (
         (expense ? m.operation_deleted_in_tricount : m.operation_deleted_in_tricount_reimbursement)()
       ) : (
@@ -490,7 +497,7 @@ export function DeletionLine({
     <Link className={styles.deletion} href={history}>
       <TrashIcon />
       {words}
-      <span className={styles.deletionHistory}>{m.operation_history_link()}</span>
+      <span className={layout.visuallyHidden}>{m.operation_history_link()}</span>
       <Chevron />
     </Link>
   );
@@ -501,7 +508,7 @@ function DeletedWithLine({ expense }: { readonly expense: DeletedExpense }) {
   return (
     <Link className={styles.deletion} href={`/operations/${expense.id}`}>
       <TrashIcon />
-      <span className={styles.revisionText}>{m.operation_deleted_with({ title: expense.title })}</span>
+      <span className={styles.leadText}>{m.operation_deleted_with({ title: expense.title })}</span>
       <Chevron />
     </Link>
   );
@@ -555,12 +562,12 @@ function Foot({
     <div className={styles.foot}>
       <div className={styles.footLinks} data-refundable={refundable}>
         {refundable ? (
-          <button className={layout.link} type="button" aria-haspopup="dialog" onClick={openRefund}>
+          <button className={`${layout.link ?? ''} ${styles.footLink ?? ''}`} type="button" aria-haspopup="dialog" onClick={openRefund}>
             {m.refund_open()}
           </button>
         ) : null}
         <button
-          className={`${layout.link ?? ''} ${styles.deleteLink ?? ''}`}
+          className={`${layout.link ?? ''} ${styles.footLink ?? ''} ${styles.deleteLink ?? ''}`}
           type="button"
           aria-haspopup="dialog"
           aria-label={remove}

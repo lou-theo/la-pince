@@ -148,7 +148,6 @@ export function TagSheet({ view, sources, slots, choices, onChoices, onClosed }:
               <section key={type.id} className={styles.type} aria-labelledby={headId}>
                 <h3 id={headId} className={styles.head}>
                   <TagTypeName name={type.name} hue={type.hue} />
-                  <span className={styles.one}>{m.form_tags_one()}</span>
                 </h3>
                 {tags.length === 0 ? (
                   <p className={styles.none}>{m.form_tags_none()}</p>

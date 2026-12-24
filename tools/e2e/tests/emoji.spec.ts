@@ -2,7 +2,7 @@ import { expect, type Locator } from '@playwright/test';
 
 import { createGroupEmoji } from '../src/groupEmoji.ts';
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, enterExpense, fillTitle, openAs, openTab, searchEmoji, synced, test, wake } from './app.ts';
+import { addEqually, appUrl, enterExpense, fillTitle, openAs, openTab, searchEmoji, synced, test, wake } from './app.ts';
 
 test('the image of an emoji of the group, loaded after the group is read, shows offline in the picker without having been shown before', async ({
   page,
@@ -70,7 +70,7 @@ test('an emoji chosen offline in the picker, from the catalog the app keeps, rea
   await sheet.getByRole('button', { name: 'grenouille', exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(row.getByRole('button', { name: 'grenouille', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Ajouter à parts égales', exact: true }).click();
+  await page.getByRole('button', { name: addEqually }).click();
   await expect(page.getByRole('heading', { name: 'Bière' })).toBeVisible();
   const detail = new URL(page.url()).pathname;
   await context.setOffline(false);

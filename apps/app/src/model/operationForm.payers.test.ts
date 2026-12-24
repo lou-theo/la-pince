@@ -172,7 +172,7 @@ describe('several payers', () => {
     // A separate amount without anyone, or nobody checked, leaves it unknown too.
     const lonely = apply(typed('30'), { type: 'item', index: undefined, item: { label: '', amount: '5', members: [] } });
     expect(payersTotal(lonely)).toBeUndefined();
-    const nobody = apply(forThree(''), { type: 'uncheckAll' }, togglePayer(alice), paid(alice, '30'));
+    const nobody = apply(forThree(''), { type: 'uncheckAll', members: three }, togglePayer(alice), paid(alice, '30'));
     expect(payersTotal(nobody)).toBeUndefined();
     expect(readEntry(nobody)).toStrictEqual({ ok: false, errors: { amount: 'required', split: 'none_checked' } });
     // A total in error says nothing of what the payers share.

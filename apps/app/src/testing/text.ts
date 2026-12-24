@@ -12,3 +12,6 @@ export const spoken = (text: string | RegExp) => {
   const matches = (element: Element) => (typeof text === 'string' ? spokenText(element) === text : text.test(spokenText(element)));
   return (_: string, element: Element | null): boolean => element !== null && matches(element) && ![...element.children].some(matches);
 };
+
+/** The button that adds an expense in equal shares, whatever it says each one gives. */
+export const addEqually = /^Ajouter( à parts égales| · .*)?$/;

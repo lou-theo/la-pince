@@ -52,7 +52,7 @@ test('the history of an expense modified in another browser reads offline, a ver
   await page.getByRole('link', { name: /Historique$/ }).click();
   await expect(versions.nth(0)).toContainText('Moi · le titre');
   await expect(versions.nth(0)).toContainText(/Version 3 · .* · en attente d'envoi/);
-  await expect(page.getByText('Gaufres au chocolat · 9,00 € · version 3')).toBeVisible();
+  await expect(page.getByText('Gaufres au chocolat · 9,00 €')).toBeVisible();
 });
 
 test('a version that changed only the captures of an expense says so, unfolds them and restores the version without them', async ({ page }, info) => {

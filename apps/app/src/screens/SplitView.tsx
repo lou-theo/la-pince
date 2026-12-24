@@ -90,6 +90,7 @@ function Shared({
 }) {
   const titleId = useId();
   const { items, heading, lines } = detailSplit(operation);
+  const qualified = lines.some((line) => qualifierOf(line) !== undefined);
   if (operation.kind === 'reimbursement' && lines.length < 2) {
     return null;
   }
@@ -102,9 +103,11 @@ function Shared({
       {heading === undefined ? null : (
         <div className={styles.headingRow}>
           <p className={styles.heading}>{headingText(view, heading)}</p>
-          <span className={styles.totalColumn} aria-hidden="true">
-            {m.form_total_column()}
-          </span>
+          {qualified ? (
+            <span className={styles.totalColumn} aria-hidden="true">
+              {m.form_total_column()}
+            </span>
+          ) : null}
         </div>
       )}
       <ul className={operations.card} aria-label={m.operation_split_lines()}>
@@ -178,6 +181,14 @@ function Items({
 const rowClass = (mine: boolean, concerned: boolean) =>
   [operations.row, ...(mine ? [operations.mineRow] : []), ...(concerned ? [operations.concerned] : [])].join(' ');
 
+/** What is said before a member's total: their shares, or the amount typed for them unless it is that total. */
+function qualifierOf({ hundredths, typed, total }: DetailLine): string | undefined {
+  if (hundredths !== undefined) {
+    return (hundredths < 200 ? m.operation_share_one : m.operation_share_many)({ count: weightToInput(hundredths) });
+  }
+  return typed === undefined || typed === total ? undefined : formatCents(typed);
+}
+
 function Line({
   view,
   line,
@@ -189,12 +200,7 @@ function Line({
   readonly income: boolean;
   readonly concerned: boolean;
 }) {
-  const qualifier =
-    line.hundredths === undefined
-      ? line.typed === undefined
-        ? undefined
-        : formatCents(line.typed)
-      : (line.hundredths < 200 ? m.operation_share_one : m.operation_share_many)({ count: weightToInput(line.hundredths) });
+  const qualifier = qualifierOf(line);
   const sub = lineSub(view, line, income);
   return (
     <li className={rowClass(line.member === view.me, concerned)}>

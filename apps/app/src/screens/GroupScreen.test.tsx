@@ -10,6 +10,7 @@ import { change, json } from '../testing/fake-server.ts';
 import { openAsBruno, testGroup } from '../testing/group.ts';
 import { memoryCache } from '../testing/photo.ts';
 import { renderApp } from '../testing/render.tsx';
+import { addEqually } from '../testing/text.ts';
 
 const token = 'demo-token-of-the-group-screen-tests-012';
 
@@ -24,7 +25,7 @@ describe('screen of a group', () => {
     await user.type(screen.getByLabelText('Quoi'), 'Péage');
     await user.type(screen.getByLabelText('Montant'), '10');
     await user.click(screen.getByRole('button', { name: 'Alice' }));
-    await user.click(screen.getByRole('button', { name: 'Ajouter à parts égales' }));
+    await user.click(screen.getByRole('button', { name: addEqually }));
     expect(await screen.findByRole('heading', { name: 'Péage' })).toBeDefined();
 
     // Bruno paid 10,00 € for Alice and himself: 5,00 € back towards him, in the list as on the balances.

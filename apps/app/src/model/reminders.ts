@@ -15,23 +15,23 @@ const unreachableTexts = {
     unreachableOne: m.remind_unreachable_one,
     without: m.remind_without,
     withoutOne: m.remind_without_one,
-    and: m.remind_and_without,
+    others: m.remind_others_without,
   },
   reminders: {
     unreachable: m.remind_off_unreachable,
     unreachableOne: m.remind_off_unreachable_one,
     without: m.remind_off_without,
     withoutOne: m.remind_off_without_one,
-    and: m.remind_and_off,
+    others: m.remind_others_off,
   },
 };
 
 /**
- * Where those who miss something in an expense stand today, in one line: how many had their reminder, `justSent` when I asked for it and it left,
+ * Where those who miss something in an expense stand today, a line each: how many had their reminder, `justSent` when I asked for it and it left,
  * already otherwise, for this expense or another; and how many it cannot reach, without notifications or with the reminders turned off. Nothing when
  * all can be reminded. The server gives numbers alone: someone is named only when the numbers leave no doubt about who.
  */
-export function remindedText(state: RemindersResponse, justSent: boolean, named: NamedMissing | undefined): string | undefined {
+export function remindedTexts(state: RemindersResponse, justSent: boolean, named: NamedMissing | undefined): readonly string[] {
   const { reachable, remindedToday: reminded, withoutNotifications, remindersOff = 0 } = state;
   const without = withoutNotifications + remindersOff;
   const texts = unreachableTexts[remindersOff > 0 ? 'reminders' : 'notifications'];
@@ -40,10 +40,10 @@ export function remindedText(state: RemindersResponse, justSent: boolean, named:
   const known = named?.count === all ? named : undefined;
   if (reachable === 0) {
     const names = known?.names ?? String(without);
-    return without === 0 ? undefined : (without === 1 ? texts.unreachableOne : texts.unreachable)({ names });
+    return without === 0 ? [] : [(without === 1 ? texts.unreachableOne : texts.unreachable)({ names })];
   }
   if (reminded === 0) {
-    return without === 0 ? undefined : without === 1 ? texts.withoutOne() : texts.without({ count: String(without) });
+    return without === 0 ? [] : [without === 1 ? texts.withoutOne() : texts.without({ count: String(without) })];
   }
   const count = String(reminded);
   const text =
@@ -55,5 +55,5 @@ export function remindedText(state: RemindersResponse, justSent: boolean, named:
         ? (justSent ? m.remind_sent_named : m.remind_already_named)()
         : // One of the two named: which one is not said.
           (justSent ? m.remind_sent_named_one : m.remind_already_named_one)();
-  return without === 0 ? text : texts.and({ reminded: text, count: String(without) });
+  return without === 0 ? [text] : [text, texts.others({ count: String(without) })];
 }

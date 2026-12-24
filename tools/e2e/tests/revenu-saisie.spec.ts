@@ -76,10 +76,10 @@ test('an income is entered offline on its expense, modified, and another without
   await expect(page.getByText(/^Pour « Chalet », reste 120,00\s€$/)).toBeFocused();
   await expect(page.getByRole('button', { name: 'Reçu par Basile', exact: true })).toBeVisible();
   // Its split opened and left as it was is still that of the expense.
-  await page.getByRole('button', { name: /^(Préciser|Modifier) la répartition$/ }).click();
+  await page.getByRole('button', { name: 'Modifier la répartition' }).click();
   await expect(heading(page, 'Répartition')).toBeVisible();
   await page.getByRole('button', { name: 'Revenir au revenu' }).click();
-  await page.getByRole('button', { name: 'Ajouter le revenu', exact: true }).click();
+  await page.getByRole('button', { name: /^Ajouter le revenu/ }).click();
   await expect(heading(page, 'Revenu')).toBeVisible();
   await expect(page.getByRole('link', { name: /^Pour « Chalet », 120,00\s€$/ })).toBeVisible();
   const refundId = await openedId(page);
@@ -130,7 +130,7 @@ test('an income is entered offline on its expense, modified, and another without
   await typeTab(page, 'Revenu').click();
   await expect(title(page)).toHaveValue('Consigne');
   await expect(amount(page)).toHaveValue('5,01');
-  await page.getByRole('button', { name: 'Ajouter le revenu', exact: true }).click();
+  await page.getByRole('button', { name: /^Ajouter le revenu/ }).click();
   await expect(heading(page, 'Revenu')).toBeVisible();
   const deposit = entrySchema.parse({
     version: 1,
@@ -164,7 +164,7 @@ test('the sheet to choose an expense finds one by its title, greys one wholly gi
   await expect(sheet).toBeHidden();
   await expect(title(page)).toHaveValue('Téléphérique');
   await fillField(amount(page), '30');
-  await page.getByRole('button', { name: 'Ajouter le revenu', exact: true }).click();
+  await page.getByRole('button', { name: /^Ajouter le revenu/ }).click();
   await expect(heading(page, 'Revenu')).toBeVisible();
 
   // Wholly given back, it is greyed in the sheet, and its deletion says the money goes with it.

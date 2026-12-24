@@ -7,13 +7,12 @@ import { formatCents } from '../model/money.ts';
 import { type FormState, readForm } from '../model/operationForm.ts';
 import type { QueueError } from '../sync/groupStore.ts';
 import { holdUpdate } from '../update/appUpdate.ts';
-import confirm from './ConfirmSheet.module.css';
 import { ConfirmButtons, ConfirmSheet } from './ConfirmSheet.tsx';
 import sheet from './Me.module.css';
 import type { GroupView } from './view.ts';
 
 /**
- * « Partager 4,70 € à 4 ? », opened as it mounts: what each would get, and that the expense then counts in the balances. `shared` is the expense as it
+ * « Partager 4,70 € à 4 ? », opened as it mounts. `shared` is the expense as it
  * would be (`sharedRest`), from its version on screen when confirmed. Once queued, the expense has nothing left to share: the detail takes the sheet
  * away, and the button that opened it.
  */
@@ -49,8 +48,6 @@ export function ShareRestSheet({
     [],
   );
   const count = shared.checked.length;
-  const low = formatCents(Math.floor(rest / count));
-  const high = formatCents(Math.ceil(rest / count));
   const share = async () => {
     const operation = readForm(shared, { revisionId: revisionIdSchema.parse(crypto.randomUUID()), author: view.me });
     if (working.current || !operation.ok) {
@@ -70,7 +67,6 @@ export function ShareRestSheet({
   };
   return (
     <ConfirmSheet dialog={dialog} title={m.share_rest_title({ amount: formatCents(rest), count: String(count) })} busy={sending} onClosed={onClosed}>
-      <p className={confirm.text}>{m.share_rest_text({ each: low === high ? low : m.form_each_range({ low, high }) })}</p>
       {error === undefined ? null : (
         <p className={sheet.error} role="alert">
           {queueErrorMessage(error)}
