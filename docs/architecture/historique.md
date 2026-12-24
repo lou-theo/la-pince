@@ -90,7 +90,7 @@ Les étiquettes s'y déplient en une ligne par type dont l'étiquette change, da
 
 Une remise ajoutée ou retirée s'y lit « « Code promo », remise de 5,00 € », sans signe moins, et un lecteur d'écran entend « Remise ajoutée » ou « Remise retirée » avant elle.
 
-Les pastilles du fil sont grises, vertes sur la version qui a ajouté l'opération et sur une restauration, brunes sur une carte dépliée, comme la maquette de l'historique.
+Les pastilles du fil sont grises, vertes sur la version qui a ajouté l'opération et sur une restauration, de la couleur du texte sur une carte dépliée.
 
 Tant que le téléphone n'a pas lu toutes les versions (`historyComplete` faux : copie du téléphone affichée avant la lecture de ses versions, ou copie d'un format antérieur jusqu'à la prochaine lecture depuis le début), l'écran dit que l'historique arrive à la prochaine synchronisation, au lieu de numéroter la seule version courante comme la première.
 
