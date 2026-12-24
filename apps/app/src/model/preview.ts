@@ -12,7 +12,7 @@ import {
 import { groupEmojiById, iconOf } from './emojiDisplay.ts';
 
 /** Number of the drawing of the picture of a link preview (`drawPreview.ts`): raised at each change of the drawing, so that phones draw it again. */
-export const PREVIEW_DRAWING = 2;
+export const PREVIEW_DRAWING = 3;
 
 /** What the picture shows: the group's title, and its icon, by its characters or the address of a version of its image, absent without an icon. */
 export interface PreviewContent {
@@ -65,15 +65,15 @@ export function previewIsStale(preview: GroupPreview | undefined, wanted: Previe
 }
 
 /**
- * Where the drawing puts each thing, in pixels of the picture: the artboard of the design (400 by 210) three times larger. The logo is centered
- * above the title, the emoji in a white badge over the bottom right of the logo.
+ * Where the drawing puts each thing, in pixels of the picture. With an icon, the group first: its emoji large above the title, the logo small in the
+ * top left corner; without one, the logo takes the place of the emoji.
  */
 export const PREVIEW_LAYOUT = {
   width: PREVIEW_WIDTH,
   height: PREVIEW_HEIGHT,
-  logo: { x: 375, y: 47, side: 450 },
-  badge: { x: 738, y: 392, radius: 75, border: 9, emoji: 78 },
-  title: { y: 543, size: 66, smallest: 42, maxWidth: 1080 },
+  withIcon: { logo: { x: 30, y: 24, side: 174 }, emoji: { x: 600, y: 260, size: 288 }, titleY: 488 },
+  withoutIcon: { logo: { x: 375, y: 47, side: 450 }, titleY: 543 },
+  title: { size: 66, smallest: 42, maxWidth: 1080 },
 } as const;
 
 /**

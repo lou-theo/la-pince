@@ -14,23 +14,23 @@ Le titre du groupe est échappé avant d'entrer dans l'attribut, un titre étant
 
 L'image est celle du groupe quand un téléphone l'a envoyée et que l'instance garde des photos, sinon `apercu.png` (1200×630, le logo seul sur le fond de l'app), toujours à l'adresse absolue de l'instance, comme l'exigent les robots ; le service worker ne précharge pas `apercu.png` (`globIgnores` de `apps/app/vite.config.ts`).
 
-`apercu.png` se tire de `logo.svg`, en 510 px posé en (345, 60) sur le fond clair de l'app, depuis `apps/app/public` : `rsvg-convert -w 510 -h 510 --page-width 1200 --page-height 630 --left 345 --top 60 -b '#faefd8' logo.svg -o apercu.png`. Rien ne le refait seul : à relancer quand le logo ou ce fond change.
+`apercu.png` se tire de `logo.svg`, en 510 px posé en (345, 60) sur le fond clair de l'app, depuis `apps/app/public` : `rsvg-convert -w 510 -h 510 --page-width 1200 --page-height 630 --left 345 --top 60 -b '#f6f1e9' logo.svg -o apercu.png`. Rien ne le refait seul : à relancer quand le logo ou ce fond change.
 
 ## Image du groupe
 
 Le téléphone dessine l'image, le Worker ne fait que la garder : la dessiner côté serveur (`@resvg/resvg-wasm`) coûte 22 ms de CPU à 1200×630 (mesure du 20/12/2026), pour 10 ms permises par requête dans l'offre gratuite.
 
-Le dessin suit la piste C du canevas (page Marque) : sur le fond clair de l'app, le logo centré en grand, l'emoji du groupe dans une pastille blanche bordée de sable posée en bas à droite du logo, le nom du groupe en gras dessous ; sans icône, ni pastille ni emoji. `PREVIEW_LAYOUT` place chaque élément, l'artboard de 400×210 agrandi trois fois.
+Le dessin met le groupe en avant, sur le fond clair de l'app : l'emoji du groupe en grand au centre, son nom en gras dessous, le logo en petit dans le coin haut gauche ; sans icône, le logo prend la place de l'emoji. `PREVIEW_LAYOUT` place chaque élément, dans les deux cas.
 
 Un emoji d'Unicode s'écrit avec la police du téléphone qui dessine, à l'encre du nom pour une police qui le donne d'une seule couleur, un emoji du groupe se dessine par son image.
 
-Le numéro du dessin, `PREVIEW_DRAWING`, se relève à chaque changement du logo ou de la mise en page : aucun test ne le rappelle, et sans ce relèvement un groupe garde l'image déjà envoyée jusqu'à ce que son nom ou son icône change.
+Le numéro du dessin, `PREVIEW_DRAWING`, se relève à chaque changement du logo, des couleurs ou de la mise en page : aucun test ne le rappelle, et sans ce relèvement un groupe garde l'image déjà envoyée jusqu'à ce que son nom ou son icône change.
 
 Le logo vient de `/logo.svg`, sa taille écrite dans le SVG avant le dessin, sans quoi Firefox ne le dessine pas.
 
 Un nom trop large se dessine plus petit, jusqu'à 42 px, puis se coupe par des points de suspension, jamais au milieu d'un emoji ou d'un accent.
 
-Le dessin passe par `OffscreenCanvas` et rend un PNG de 70 à 100 Ko (relevé sur quatre groupes en Chromium et WebKit le 20/12/2026).
+Le dessin passe par `OffscreenCanvas` et rend un PNG de 80 à 160 Ko (relevé sur trois groupes en Chromium le 24/12/2026).
 
 Un navigateur sans `OffscreenCanvas`, ou un logo ou une image d'emoji qui ne charge pas, ne dessine rien et n'envoie rien.
 

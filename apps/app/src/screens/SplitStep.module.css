@@ -47,7 +47,7 @@
   gap: var(--space-1);
   padding: var(--space-1);
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--color-brand) 45%, var(--color-background));
+  background: var(--color-mine);
 }
 
 .tab {

@@ -134,7 +134,7 @@ Thème sombre, symétrique : teinte HSL(h, 45 %, 20 %) ; couleur forte HSL(h, 62
 
 La luminosité de la teinte sombre est réglée à l'œil sur les deux thèmes, la seule valeur du calcul qui ne vient pas du contraste.
 
-Le contraste est celui de WCAG, calculé sur l'hexadécimal arrondi que l'écran affiche ; « Catégorie » (teinte 215) donne `#dbe8fa` et `#2960ae` en clair, `#1c2f4a` et `#73a0de` en sombre.
+Le contraste est celui de WCAG, calculé sur l'hexadécimal arrondi que l'écran affiche ; « Catégorie » (teinte 215) donne `#dbe8fa` et `#2960ae` en clair, `#1c2f4a` et `#75a1df` en sombre.
 
 Les fonds de chaque thème et le texte d'une étiquette choisie sont recopiés dans `THEME_COLORS`, qu'un test relit contre `apps/app/src/styles/global.css` et `TagChip.module.css` : changer l'un sans l'autre fait échouer les tests.
 

@@ -1,9 +1,14 @@
 import { type ReactNode, useId } from 'react';
 
+import { THEME_COLORS } from '../model/tagColors.ts';
 import styles from './InstallScene.module.css';
 
 // Colors are fixed, not the theme's: the phone drawn shows the browser and the app in their light look, whatever the theme of this one.
-// The scene is drawn in its own units, scaled to the room the sheet leaves: a phone of 190 × 384 centered on a sand card of 358 × 416, its screen
+const { background: appBackground, surface: appSurface } = THEME_COLORS.light;
+// `--color-border` of the light theme.
+const appLine = '#e6ddd0';
+
+// The scene is drawn in its own units, scaled to the room the sheet leaves: a phone of 190 × 384 centered on a card of 358 × 416, its screen
 // inset by 6. Everything a step draws is in the screen's units, 178 wide and 372 high.
 const card = { width: 358, height: 416 };
 const phone = { x: 84, y: 16, width: 190, height: 384 };
@@ -30,7 +35,7 @@ interface InstallSceneProps {
 }
 
 /**
- * A phone drawn on a sand card, with La Pince (`public/logo.svg` as it is) tapping where the step says, again and again: the guide's way of showing
+ * A phone drawn on a card, with La Pince (`public/logo.svg` as it is) tapping where the step says, again and again: the guide's way of showing
  * each gesture. The animations stop where the system asks for reduced motion, La Pince then resting on the point.
  */
 export function InstallScene({ children, tap, ripple = 'light', swipe = false }: InstallSceneProps): ReactNode {
@@ -43,7 +48,7 @@ export function InstallScene({ children, tap, ripple = 'light', swipe = false }:
           <rect width={screen.width} height={screen.height} rx="20" />
         </clipPath>
         <g transform={`translate(${String(screen.x)} ${String(screen.y)})`} clipPath={`url(#${clip})`}>
-          <rect width={screen.width} height={screen.height} fill="#faefd8" />
+          <rect width={screen.width} height={screen.height} fill={appBackground} />
           {children}
         </g>
         {tap === undefined ? null : (
@@ -152,7 +157,7 @@ export function AndroidBrowser({ host, title }: { readonly host: string; readonl
 export function AppScreen({ title, top }: { readonly title: string; readonly top: number }): ReactNode {
   return (
     <>
-      <rect y={top} width={screen.width} height="30" fill="#f3d9a4" />
+      <rect y={top + 30} width={screen.width} height="1" fill={appLine} />
       <image href="/logo.svg" x={8} y={top + 8} width={14} height={14} />
       <SceneText x={27} y={top + 15} size={9} weight={700}>
         {title}
@@ -161,7 +166,7 @@ export function AppScreen({ title, top }: { readonly title: string; readonly top
         const y = top + 36 + index * 28;
         return (
           <g key={y}>
-            <rect x="8" y={y} width="162" height="24" rx="6" fill="#ffffff" />
+            <rect x="8" y={y} width="162" height="24" rx="6" fill={appSurface} />
             <rect x="14" y={y + 9.5} width={width} height="5" rx="2.5" fill="#d6cbb8" />
             <rect x="146" y={y + 9.5} width="18" height="5" rx="2.5" fill={color} />
           </g>
@@ -266,8 +271,7 @@ export function AndroidHomeScreen({ title }: { readonly title: string }): ReactN
 function OpeningApp({ title, top }: { readonly title: string; readonly top: number }): ReactNode {
   return (
     <g className={styles.openApp}>
-      <rect width={screen.width} height={screen.height} fill="#faefd8" />
-      <rect width={screen.width} height={top} fill="#f3d9a4" />
+      <rect width={screen.width} height={screen.height} fill={appBackground} />
       <AppScreen title={title} top={top} />
     </g>
   );
@@ -278,7 +282,7 @@ export function AppInstallSheet({ title, install }: { readonly title: string; re
   return (
     <>
       <rect width={screen.width} height={screen.height} fill="rgb(28 25 23 / 35%)" />
-      <rect y="230" width={screen.width} height="160" rx="14" fill="#faefd8" />
+      <rect y="230" width={screen.width} height="160" rx="14" fill={appBackground} />
       <image href="/logo.svg" x="67" y="234" width="44" height="44" />
       <SceneText x={89} y={283} size={10} weight={800} anchor="middle">
         {title}
@@ -443,8 +447,6 @@ export function SafariBrowser({ host, title, bar }: { readonly host: string; rea
   const fade = useId();
   return (
     <>
-      {/* The page goes under the status bar, the band of the app with it. */}
-      <rect width={screen.width} height="10" fill="#f3d9a4" />
       <AppScreen title={title} top={10} />
       {bar === 'classic' ? (
         <>
@@ -484,8 +486,8 @@ export function SafariBrowser({ host, title, bar }: { readonly host: string; rea
       {bar === 'bar' ? (
         <>
           <linearGradient id={fade} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#faefd8" stopOpacity="0" />
-            <stop offset="0.4" stopColor="#faefd8" stopOpacity="0.95" />
+            <stop offset="0" stopColor={appBackground} stopOpacity="0" />
+            <stop offset="0.4" stopColor={appBackground} stopOpacity="0.95" />
           </linearGradient>
           <rect y="298" width={screen.width} height="74" fill={`url(#${fade})`} />
           <rect x="8" y="309" width="162" height="26" rx="13" fill="rgb(0 0 0 / 8%)" />
@@ -711,9 +713,9 @@ function BarPicture({ bar }: { readonly bar: 'compact' | 'bar' }): ReactNode {
   return (
     // Set at the bottom of its box, the bar always shown, the room above in the page's color.
     <svg viewBox="0 0 140 230" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
-      <rect width="140" height="230" fill="#faefd8" />
+      <rect width="140" height="230" fill={appBackground} />
       {[8, 35, 62].map((y) => (
-        <rect key={y} x="8" y={y} width="124" height="22" rx="6" fill="#ffffff" />
+        <rect key={y} x="8" y={y} width="124" height="22" rx="6" fill={appSurface} />
       ))}
       {bar === 'compact' ? (
         <>

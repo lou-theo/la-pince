@@ -442,7 +442,6 @@ li:first-child > .member {
   height: 2.5rem;
   overflow: hidden;
   border-radius: 0.625rem;
-  background: color-mix(in srgb, var(--color-brand) 30%, var(--color-surface));
 }
 
 .iconError {
@@ -478,5 +477,5 @@ li:first-child > .member {
   overflow: hidden;
   border: 2px solid var(--color-surface);
   border-radius: 50%;
-  background: color-mix(in srgb, var(--color-brand) 30%, var(--color-surface));
+  background: var(--color-surface);
 }

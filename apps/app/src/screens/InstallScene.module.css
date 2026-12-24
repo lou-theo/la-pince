@@ -1,4 +1,4 @@
-/* The sand card of the scene, which takes the room the column it sits in leaves, the drawing scaled to it. */
+/* The card of the scene, which takes the room the column it sits in leaves, the drawing scaled to it. */
 .card {
   display: flex;
   flex: 1 1 auto;
@@ -7,7 +7,7 @@
   min-height: 0;
   max-height: 26rem;
   border-radius: 1.125rem;
-  background: var(--color-brand);
+  background: var(--color-mine);
   overflow: hidden;
 }
 
@@ -351,7 +351,7 @@
   max-height: 26rem;
   padding: var(--space-4) 0.875rem;
   border-radius: 1.125rem;
-  background: var(--color-brand);
+  background: var(--color-mine);
 }
 
 .choiceLabel {
@@ -394,9 +394,9 @@
 .option svg:first-child {
   flex: 1 1 auto;
   min-height: 0;
-  border: 1px solid #e7dcc6;
+  border: 1px solid #e6ddd0;
   border-radius: 0.625rem;
-  background: #faefd8;
+  background: #f6f1e9;
 }
 
 .check {
