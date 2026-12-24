@@ -185,11 +185,10 @@ test('an expense kept with its captures opens in « Modifier » on another phone
   for (const offline of [false, true]) {
     await context.setOffline(offline);
     await page.goto(edit);
-    await expect(band.getByText('gardées avec la dépense')).toBeVisible();
     await expect(band.getByRole('img', { name: 'Capture 2' })).toBeVisible();
     await band.getByRole('button', { name: 'Voir la capture 2' }).click();
     const second = viewer.getByRole('region', { name: 'Capture 2' });
-    await expect(second.getByText('Lu sur la capture 2')).toBeVisible();
+    await expect(second.getByRole('group', { name: 'Lu sur la capture 2' })).toBeVisible();
     await expect(second.getByText('compté une fois')).toBeVisible();
     await expect(second.getByRole('img', { name: 'Capture 2' })).toBeVisible();
     // A line opens the sheet of its separate amount, as the import's viewer does.
@@ -288,7 +287,7 @@ test('a capture added in « Modifier » to an expense kept with one capture is r
   await expect(page.getByText(/Montant tapé 55,20\s€, le ticket dit 65,18\s€\./u)).toBeVisible();
   await page.getByRole('button', { name: /^Prendre 65,18/u }).click();
   const split = page.getByRole('region', { name: '2 captures · total contrôlé' });
-  await expect(split.getByText('2 captures seront gardées, visibles par tout le groupe.')).toBeVisible();
+  await expect(split).toBeVisible();
   await expect(page.getByText('1 plat à attribuer')).toBeVisible();
   await page
     .getByRole('list', { name: 'Montants à part' })

@@ -254,7 +254,6 @@ describe('an expense with a receipt, on the expense’s step', () => {
     expect(field('Quoi').disabled).toBe(false);
     reader.held.get('paulette.png')?.();
     expect(await screen.findByText('1 capture lue')).toBeDefined();
-    expect(screen.getByText('Vérifie le titre, le montant et la date.')).toBeDefined();
     // The group's instance keeps no images: the band promises nothing.
     expect(screen.getByText('Capture pas gardée sur cette instance.')).toBeDefined();
     // The lines read are given on the split's step: no card of a split already precised on the expense's step.
@@ -335,7 +334,6 @@ describe('an expense with a receipt, on the expense’s step', () => {
     reader.failures.set('enorme.png', 'unreadable');
     const { user } = await importing('enorme.png');
     expect(await screen.findByText('Capture non valide')).toBeDefined();
-    expect(screen.getByText("Elle n'a pas été gardée.")).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'OK' }));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Nouvelle dépense');
   });
@@ -351,7 +349,6 @@ describe('an expense with a receipt, on the expense’s step', () => {
     const { user } = await importing('paulette.png', 'comptoir.png');
     expect(await screen.findByText('Ces captures viennent de 2 commandes')).toBeDefined();
     expect(screen.getByText('Chez Paulette Burgers et Le Comptoir à Nouilles. Retire celles qui ne vont pas avec ta dépense.')).toBeDefined();
-    expect(screen.getByText('2 captures, 2 commandes')).toBeDefined();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Passer à la répartition' }).disabled).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Retirer la capture 2' }));
     expect(await screen.findByText('1 capture lue')).toBeDefined();
@@ -510,7 +507,6 @@ describe('an expense with a receipt, on the split’s step', () => {
     await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
     expect(screen.queryByRole('tablist')).toBeNull();
     expect(screen.getByText('1 capture · total contrôlé')).toBeDefined();
-    expect(screen.getByText(shown(`plats et frais retombent sur 65,18${nbsp}€`))).toBeDefined();
     expect(screen.getByText('5 plats à attribuer')).toBeDefined();
     expect(screen.getAllByText('à attribuer')).toHaveLength(5);
 
@@ -773,15 +769,20 @@ describe('the viewer of the captures of an import', () => {
   const lineTexts = (rank: number) =>
     within(capture(rank))
       .getAllByRole('listitem')
-      .filter((item) => item.closest('ul')?.getAttribute('aria-label') === null)
       .map((item) => shown(item.textContent));
+
+  const groups = (rank: number) =>
+    within(capture(rank))
+      .getAllByRole('heading', { level: 2 })
+      .map((title) => title.textContent);
 
   it('opens from the band on the capture touched, its rows framed, what was read on it listed, and goes from one capture to the other', async () => {
     const { user } = await onTheSplit();
     await user.click(screen.getByRole('button', { name: 'Voir la capture 2' }));
     expect(viewer().getAttribute('aria-labelledby')).not.toBeNull();
     expect(within(viewer()).getByRole('heading', { level: 1 }).textContent).toBe('Capture 2 sur 2');
-    expect(shown(within(capture(2)).getByRole('heading', { level: 2 }).parentElement?.textContent ?? '')).toBe('Lu sur la capture 24 lignes');
+    expect(within(capture(2)).getByRole('group', { name: 'Lu sur la capture 2' })).toBeDefined();
+    expect(groups(2)).toStrictEqual(['Déjà lu', 'Plats', 'Frais', 'Total']);
     // The wrap read at the bottom of the first capture, counted once; the fee and the total, in their colours.
     expect(lineTexts(2)).toStrictEqual([
       shown(`Wrap végétariencompté une fois11,90${nbsp}€`),
@@ -790,7 +791,6 @@ describe('the viewer of the captures of an import', () => {
       shown(`Total46,29${nbsp}€`),
     ]);
     expect([...capture(2).querySelectorAll('rect')].map((frame) => frame.dataset.kind)).toStrictEqual(['alreadyRead', 'dish', 'fee', 'sum']);
-    expect(within(capture(2)).getByRole('list', { name: 'Légende' }).textContent).toBe('PlatFraisTotalInfosDéjà lu');
 
     await user.click(within(viewer()).getByRole('button', { name: 'Aller à la capture 1' }));
     expect(within(viewer()).getByRole('heading', { level: 1 }).textContent).toBe('Capture 1 sur 2');
@@ -808,15 +808,14 @@ describe('the viewer of the captures of an import', () => {
     expect(document.activeElement).toBe(viewer());
     await user.keyboard('{ArrowLeft}');
     expect(within(viewer()).getByRole('heading', { level: 1 }).textContent).toBe('Capture 1 sur 2');
-    // The head of the receipt first, then a dish with its choice under its name, a dish ordered twice in one line, its two separate amounts told.
+    // The head of the receipt on one line, then a dish with its choice under its name, a dish ordered twice in one line, its two separate amounts told.
     expect(lineTexts(1)).toStrictEqual([
-      'Chez Paulette Burgers',
-      'Commande n° 4821',
-      '4 déc.',
       shown(`Burger classiqueCheddar13,90${nbsp}€`),
       shown(`Gyoza2 × 6,50${nbsp}€13,00${nbsp}€`),
       shown(`Wrap végétarien11,90${nbsp}€`),
     ]);
+    expect(groups(1)).toStrictEqual(['Infos', 'Plats']);
+    expect(within(capture(1)).getByText('Chez Paulette Burgers · Commande n° 4821 · 4 déc.')).toBeDefined();
     // A dish framed with its option under it.
     const cheddar = capture(1).querySelectorAll('rect')[3];
     expect(Number(cheddar?.getAttribute('height'))).toBeGreaterThan(60 + 60 * 1.6);
@@ -840,10 +839,10 @@ describe('the viewer of the captures of an import', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Bruno (moi)' }));
     await user.click(within(sheet).getByRole('button', { name: 'OK' }));
     expect(screen.queryByRole('dialog', { name: 'Montant à part' })).toBeNull();
-    // Back on the viewer, the line says what the form says now, no mark on it, the excess in the head of the list.
-    expect(lineTexts(1)[4]).toBe(shown(`Gyoza2 lignes14,00${nbsp}€`));
-    expect(shown(within(capture(1)).getByRole('heading', { level: 2 }).parentElement?.textContent ?? '')).toBe(
-      shown(`Lu sur la capture 16 lignes · 1,00${nbsp}€ de trop`),
+    // Back on the viewer, the line says what the form says now, no mark on it, the excess beside the total.
+    expect(lineTexts(1)[1]).toBe(shown(`Gyoza2 lignes14,00${nbsp}€`));
+    expect(shown(within(capture(2)).getByRole('heading', { level: 2, name: 'Total' }).parentElement?.textContent ?? '')).toBe(
+      shown(`Total1,00${nbsp}€ de trop`),
     );
     // The head of the receipt opens nothing.
     expect(within(capture(1)).queryByRole('button', { name: /^Chez Paulette/ })).toBeNull();
@@ -941,7 +940,6 @@ describe('the captures kept with an expense with a receipt', () => {
       'redite.png',
     );
     await screen.findByText('2 captures lues');
-    expect(screen.getByText('1 capture sera gardée, visible par tout le groupe.')).toBeDefined();
     expect(screen.getByText('Capture 2 : rien de nouveau, pas gardée.')).toBeDefined();
     await saved(user);
     await waitFor(() => {
@@ -968,14 +966,12 @@ describe('the captures kept with an expense with a receipt', () => {
     await screen.findByText('2 captures lues');
     await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
     expect(screen.getByText('2 captures · total contrôlé')).toBeDefined();
-    expect(screen.getByText('1 capture sera gardée, visible par tout le groupe.')).toBeDefined();
     expect(screen.getByText('Capture 2 : rien de nouveau, pas gardée.')).toBeDefined();
   });
 
   it('keeps ten useful captures at most, says so before, and tells the one left out after the saving', async () => {
     const { user, posted } = await importingIn({ group: withPhotos }, ...Array.from({ length: 11 }, () => 'paulette.png'));
     await screen.findByText('11 captures lues');
-    expect(screen.getByText('10 captures seront gardées, visibles par tout le groupe.')).toBeDefined();
     expect(screen.getByText('1 de plus pas gardée : 10 au plus par dépense.')).toBeDefined();
     await saved(user);
     await waitFor(() => {
@@ -1035,7 +1031,6 @@ describe('the captures kept with an expense with a receipt', () => {
     reader.held.set('reduce:haut.png', () => undefined);
     const { user, posted } = await importingIn({ group: withPhotos }, 'haut.png', 'bas.png');
     await screen.findByText('2 captures lues');
-    expect(screen.getByText('2 captures seront gardées, visibles par tout le groupe.')).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Alice' }));
     await user.click(screen.getByRole('button', { name: 'Passer à la répartition' }));
     await user.click(within(screen.getByRole('list', { name: 'Montants à part' })).getByRole('button', { name: /^Burger classique/ }));

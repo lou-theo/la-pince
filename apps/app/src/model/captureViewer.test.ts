@@ -124,7 +124,7 @@ const shares = (state: FormState) => {
 };
 
 describe('captureView', () => {
-  it('frames the header and the dishes of a capture, and lists the restaurant, the number and the day first (« 7 lignes »)', () => {
+  it('frames the header and the dishes of a capture, and lists the restaurant, the number and the day first', () => {
     const state = imported();
     const view = captureView(state, AB, { captures: ['a', 'b'], capture: 0 });
     expect(view.frames.map((frame) => frame.kind)).toStrictEqual(['info', 'info', 'info', 'dish', 'dish', 'dish', 'dish']);

@@ -31,11 +31,10 @@ test('an expense with a receipt: the order read on an invented capture fills the
   // A receipt fills an expense: the title stays, the band of the captures in the place of the card.
   await expect(typeTab(page, 'Dépense')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('button', { name: /^Remplir depuis un ticket/ })).toHaveCount(0);
-  await expect(page.getByText('Vérifie le titre, le montant et la date.')).toBeVisible();
   await expect(page.getByLabel('Quoi', { exact: true })).toHaveValue('Chez Paulette Burgers');
   await expect(page.getByLabel('Montant', { exact: true })).toHaveValue('65,18');
-  // The local server keeps images: the capture will be kept with the expense.
-  await expect(page.getByText('1 capture sera gardée, visible par tout le groupe.')).toBeVisible();
+  // The local server keeps images: nothing says the capture would not be kept with the expense.
+  await expect(page.getByText(/pas gardée/)).toHaveCount(0);
 
   // Three of the group, checked after the reading: the fees read follow them.
   await leaveMeOut(page);

@@ -96,6 +96,7 @@
 
 .without {
   align-self: flex-start;
+  text-align: left;
   font-size: 0.875rem;
 }
 
