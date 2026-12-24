@@ -22,10 +22,10 @@ export interface TagBlock {
 }
 
 /**
- * The block « Par étiquette » (decision `docs/decisions/etiquettes.md`, point 16): the expenses kept by the tags of a type, in a ring. The type is
+ * The block « Par étiquette » (decision `docs/decisions/etiquettes.md`, point 16): the expenses kept by the tags of a type, a bar a tag. The type is
  * `chosen` while the group has it, otherwise the first of the group with a tag in the filters; none when no expense kept carries a tag.
  */
-export function TagRing({
+export function TagBars({
   blocks,
   chosen,
   onChoose,
@@ -44,7 +44,7 @@ export function TagRing({
   return <TypeBlock block={block} blocks={blocks} onChoose={onChoose} />;
 }
 
-/** A line of the list and a slice of the ring: a tag, the tags past the sixth, or the expenses without a tag of the type. */
+/** A line of the list: a tag, the tags past the sixth, or the expenses without a tag of the type. */
 interface Part extends Spent {
   readonly key: string;
   readonly name: string;
@@ -117,18 +117,13 @@ function TypeBlock({
     'vertical',
   );
   const link = useStatsLink();
-  // The ring keeps the folded slice when the list unfolds: a tag touched among those it holds lights it up, and a touch on it folds the list back.
-  const ringParts = [...folded, ...without];
-  const lit = others.some((part) => part.key === touched) ? 'others' : touched;
-  const onSlice = (key: string) => {
-    if (key === 'others' && open) {
-      setOpenFor(undefined);
-    }
-    buttonProps(key).onClick();
-  };
+  // The longest bar shown fills the line.
+  const scale = Math.max(...shown.map((part) => part.total));
   return (
-    <StatsCard title={title} note={m.stats_tags_note()} action={<TypeChoice blocks={blocks} type={type} onChoose={onChoose} />}>
-      <Ring parts={ringParts} spent={spending} lit={lit} onSlice={onSlice} />
+    <StatsCard title={title} action={<TypeChoice blocks={blocks} type={type} onChoose={onChoose} />}>
+      <p className={styles.total}>
+        <b>{formatCents(spending.total)}</b> {expenses(spending.count)}
+      </p>
       <ul className={`${styles.rows ?? ''} ${touched === undefined ? '' : (blocksStyles.dimmed ?? '')}`} {...touchGroup('tags')}>
         {shown.map((part) => {
           const on = part.key === touched;
@@ -144,25 +139,15 @@ function TypeBlock({
                 })}
                 {...buttonProps(part.key)}
               >
-                <span
-                  className={`${styles.swatch ?? ''} ${shadeClass(part)}`}
-                  style={part.shade === 'rest' ? undefined : part.shade}
-                  aria-hidden="true"
-                />
-                <span className={styles.label}>
-                  <span className={styles.name}>{part.name}</span>
-                  <span className={styles.count}>
-                    {expenses(part.count)}
-                    {part.archived === true ? (
-                      <>
-                        <ArchiveIcon className={styles.archive} />
-                        {m.group_tags_archived_mark()}
-                      </>
-                    ) : null}
-                  </span>
-                </span>
+                <span className={styles.name}>{part.name}</span>
+                {part.archived === true ? <ArchiveIcon className={styles.archive} /> : null}
                 <span className={styles.amount}>{formatCents(part.total)}</span>
                 <span className={styles.percent}>{percentText(percentOfPart(part))}</span>
+                {part.total <= 0 ? null : (
+                  <span className={styles.barLine} aria-hidden="true">
+                    <span className={`${styles.bar ?? ''} ${part.shade === 'rest' ? (styles.rest ?? '') : ''}`} style={barStyle(part, scale)} />
+                  </span>
+                )}
               </button>
               {on ? (
                 <span className={blocksStyles.inRow}>
@@ -204,80 +189,11 @@ function TypeBlock({
 
 const toNumber = (percent: number | 'under1' | undefined) => (typeof percent === 'number' ? percent : 0);
 
-const shadeClass = (part: Part) => (part.shade === 'rest' ? (styles.rest ?? '') : (styles.shade ?? ''));
-
-// Geometry of the ring, in pixels: its box, the middle of its band and the band's width.
-const SIZE = 160;
-const RADIUS = 65;
-const BAND = 22;
-// What the band of a slice touched gains, within the box.
-const LIT = 6;
-const LENGTH = 2 * Math.PI * RADIUS;
-// Along the middle of the band: the space between two slices, and the shortest slice, so that a tag of a few cents still shows.
-const GAP = 1.5;
-const MIN_SLICE = 2;
-
-const round = (value: number) => Math.round(value * 100) / 100;
-
-/**
- * The parts as slices of a ring, clockwise from the top, the total and the number of expenses in its middle; drawn as dashes of a circle, so that a
- * single part makes a whole one. A slice touched at the finger (`onSlice`) touches its line; the slice `lit` stands out in a wider band, the
- * others dimmed. Hidden from screen readers and the tab key: the lines are their way in.
- */
-function Ring({
-  parts,
-  spent,
-  lit,
-  onSlice,
-}: {
-  readonly parts: readonly Part[];
-  readonly spent: Spent;
-  readonly lit: string | undefined;
-  readonly onSlice: (key: string) => void;
-}) {
-  const gap = parts.length > 1 ? GAP : 0;
-  const room = LENGTH - gap * parts.length;
-  // A slice too short to see takes the shortest, the others sharing what is left in proportion.
-  const short = parts.filter((part) => (part.total * room) / spent.total < MIN_SLICE);
-  const shortTotal = short.reduce((sum, part) => sum + part.total, 0);
-  const spread = room - MIN_SLICE * short.length;
-  const lengths = parts.map((part) => (short.includes(part) ? MIN_SLICE : (spread * part.total) / (spent.total - shortTotal)));
-  const center = SIZE / 2;
-  return (
-    <div className={styles.ring}>
-      <svg width={SIZE} height={SIZE} viewBox={`0 0 ${String(SIZE)} ${String(SIZE)}`} aria-hidden="true">
-        {parts.map((part, index) => {
-          const length = lengths[index] ?? 0;
-          const start = gap / 2 + lengths.slice(0, index).reduce((sum, before) => sum + before + gap, 0);
-          return (
-            <circle
-              key={part.key}
-              className={`${styles.slice ?? ''} ${shadeClass(part)} ${lit !== undefined && part.key !== lit ? (sheet.dim ?? '') : ''}`}
-              style={part.shade === 'rest' ? undefined : part.shade}
-              cx={center}
-              cy={center}
-              r={RADIUS}
-              strokeWidth={part.key === lit ? BAND + LIT : BAND}
-              onClick={() => {
-                onSlice(part.key);
-              }}
-              {...keepTouch}
-              strokeDasharray={`${String(round(length))} ${String(round(LENGTH))}`}
-              strokeDashoffset={round(-start)}
-              transform={`rotate(-90 ${String(center)} ${String(center)})`}
-            />
-          );
-        })}
-        <text className={styles.ringTotal} x={center} y={center - 2} textAnchor="middle">
-          {formatCents(spent.total)}
-        </text>
-        <text className={styles.ringCount} x={center} y={center + 15} textAnchor="middle">
-          {expenses(spent.count)}
-        </text>
-      </svg>
-    </div>
-  );
-}
+/** The bar of a line: its shades of both themes, and its part of the width; at least 2 px above zero, as the bars of the other blocks. */
+const barStyle = (part: Part, scale: number): CSSProperties => ({
+  ...(part.shade === 'rest' ? {} : part.shade),
+  width: `${String(Math.round((part.total * 1_000) / scale) / 10)}%`,
+});
 
 /** The type shown, a pill in its colors at the head of the block: a touch opens the sheet of the group's types, a touch on one chooses it. */
 function TypeChoice({

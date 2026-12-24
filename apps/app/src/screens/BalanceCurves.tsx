@@ -1,5 +1,5 @@
 import type { Balance, BalanceStep, MemberId } from '@la-pince/core';
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useId, useMemo, useRef } from 'react';
+import { type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useId, useMemo, useRef } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { ADDED_CURVES, addedMembers, type CurveSlots, dayAt, toggleCurve } from '../model/balanceCurves.ts';
@@ -51,9 +51,9 @@ interface CurveDay {
 
 /**
  * The card « Les soldes dans le temps »: the balance of the person shown day by day over the days of the period, each day counting every operation
- * since the group began, and up to four other members added beside it, each in a color of their own. The pills say the balances of the day touched
- * on the curves, with the link to every operation of that day, or those of the last day, today's with the operations dated ahead, as on the screen
- * of the balances.
+ * since the group began, and up to four other members added beside it, each in a color of their own. The lines under the chart say the balances of
+ * the day touched on the curves, whose link to every operation of that day is over it, or those of the last day, today's with the operations dated
+ * ahead, as on the screen of the balances.
  */
 export function BalanceCurves({ view, history, axis, person, today, note, curves, onCurves }: BalanceCurvesProps): ReactNode {
   // A member who left the group, or who became the person shown, has no curve added: their color is free.
@@ -70,6 +70,10 @@ export function BalanceCurves({ view, history, axis, person, today, note, curves
   const touched = held !== undefined && held >= axis.from && held <= axis.to ? held : undefined;
   const balances = shownBalances(history, touched ?? axis.to, today);
   const link = useStatsLink();
+  const addButton = useRef<HTMLButtonElement>(null);
+  const toggle = (member: MemberId) => {
+    onCurves(toggleCurve(added, member));
+  };
   return (
     <StatsCard title={m.stats_curves_title()} note={note ? m.stats_balances_note() : undefined}>
       <div aria-live="polite">
@@ -78,21 +82,6 @@ export function BalanceCurves({ view, history, axis, person, today, note, curves
         ) : (
           <TouchedReading day={touched} link={link({ kind: 'days', from: touched, to: touched }, 'all')} />
         )}
-        <ul className={styles.pills}>
-          {shown.map((curve) => (
-            <Pill key={curve.member} view={view} curve={curve} balance={balances.get(curve.member) ?? 0} />
-          ))}
-          <li>
-            <AddCurves
-              view={view}
-              person={person}
-              added={added}
-              onToggle={(member) => {
-                onCurves(toggleCurve(added, member));
-              }}
-            />
-          </li>
-        </ul>
       </div>
       <CurveChart
         axis={axis}
@@ -102,6 +91,26 @@ export function BalanceCurves({ view, history, axis, person, today, note, curves
         today={today}
         onTouch={touch}
       />
+      <ul className={styles.lines} aria-live="polite">
+        {shown.map((curve) => (
+          <Line
+            key={curve.member}
+            view={view}
+            curve={curve}
+            balance={balances.get(curve.member) ?? 0}
+            onRemove={
+              curve.color === undefined
+                ? undefined
+                : () => {
+                    toggle(curve.member);
+                    // The cross goes with its line: the focus stays in the card.
+                    addButton.current?.focus({ preventScroll: true });
+                  }
+            }
+          />
+        ))}
+      </ul>
+      <AddCurves button={addButton} view={view} person={person} added={added} onToggle={toggle} />
       <StatsTable
         caption={m.stats_curves_title()}
         head={[m.stats_curves_day(), ...shown.map((curve) => shortName(view, curve.member))]}
@@ -114,7 +123,7 @@ export function BalanceCurves({ view, history, axis, person, today, note, curves
   );
 }
 
-/** The class of the color of a curve and its pill: the text's for the person shown, otherwise that of its place among the curves added. */
+/** The class of the color of a curve and its line: the text's for the person shown, otherwise that of its place among the curves added. */
 const colorClass = (color: number | undefined) => (color === undefined ? styles.person : styles[`added${String(color + 1)}`]) ?? '';
 
 /** The day touched, in bold, and the link to every operation of that day, which the balances count whatever the filters. */
@@ -122,28 +131,52 @@ function TouchedReading({ day, link }: { readonly day: string; readonly link: St
   const text = fullDay(day);
   const [before = '', after = ''] = m.stats_curves_touched({ day: text }).split(text);
   return (
-    <p className={chart.oneLine} {...keepTouch}>
+    <p className={styles.touchedReading} {...keepTouch}>
       <span>
         {before}
         <b>{text}</b>
         {after}
       </span>
-      <StatsLink link={link} text={() => m.stats_curves_link()} />
+      <StatsLink className={styles.dayLink} link={link} text={() => m.stats_curves_link()} />
     </p>
   );
 }
 
-/** A member's balance on the day read: their face, their name and the amount, framed in the color of their curve; it does not react to a touch. */
-function Pill({ view, curve, balance }: { readonly view: GroupView; readonly curve: Curve; readonly balance: Balance }) {
+/**
+ * A member's balance on the day read: the color of their curve, their face, their name and the amount, then for a curve added the cross that takes
+ * it away; the rest of the line does not react to a touch.
+ */
+function Line({
+  view,
+  curve,
+  balance,
+  onRemove,
+}: {
+  readonly view: GroupView;
+  readonly curve: Curve;
+  readonly balance: Balance;
+  /** None for the person shown, whose curve stays. */
+  readonly onRemove: (() => void) | undefined;
+}) {
   const name = shortName(view, curve.member);
   return (
-    <li className={`${styles.pill ?? ''} ${colorClass(curve.color)}`}>
+    <li className={`${styles.line ?? ''} ${colorClass(curve.color)}`}>
       <Avatar member={memberOf(view, curve.member)} view={view} />
-      <span aria-hidden="true">{name}</span>
+      <span className={styles.name} aria-hidden="true">
+        {name}
+      </span>
       <span aria-hidden="true">
         <BalanceAmount balance={balance} />
       </span>
       <span className={layout.visuallyHidden}>{balanceWords(name, balance)}</span>
+      {onRemove === undefined ? null : (
+        // Within the touch of the charts: the day read stays when a curve goes.
+        <button className={styles.remove} type="button" aria-label={m.stats_curves_remove({ name })} onClick={onRemove} {...keepTouch}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      )}
     </li>
   );
 }
@@ -153,11 +186,13 @@ function Pill({ view, curve, balance }: { readonly view: GroupView; readonly cur
  * them away, the others unavailable once four are added.
  */
 function AddCurves({
+  button,
   view,
   person,
   added,
   onToggle,
 }: {
+  readonly button: RefObject<HTMLButtonElement | null>;
   readonly view: GroupView;
   readonly person: MemberId;
   readonly added: CurveSlots;
@@ -175,6 +210,7 @@ function AddCurves({
   return (
     <>
       <button
+        ref={button}
         className={styles.add}
         type="button"
         aria-haspopup="dialog"

@@ -24,7 +24,7 @@ const longDay = (day: string, withYear = true) =>
  * for me and the third for another (docs/decisions/statistiques.md, point 16).
  */
 function expectedStats(filter: ReferenceFilter, me: string, person: string) {
-  const { span: days, involved, ...figures } = stats(filter, me, person, TODAY);
+  const { span: days, ...figures } = stats(filter, me, person, TODAY);
   const isMe = person === me;
   const expenses = (count: number) => `${String(count)} dépense${count > 1 ? 's' : ''}`;
   const span =
@@ -35,19 +35,12 @@ function expectedStats(filter: ReferenceFilter, me: string, person: string) {
         : days.to === days.from
           ? `${expenses(figures.figures.count)} le ${longDay(days.from)}`
           : `${expenses(figures.figures.count)} du ${longDay(days.from, days.from.slice(0, 4) !== days.to.slice(0, 4))} au ${longDay(days.to)}`;
-  const mine = isMe ? 'mes' : 'ses';
-  const partnersNote =
-    figures.partners.length === 0
-      ? 'Aucune dépense partagée dans ces filtres.'
-      : involved === 0
-        ? undefined
-        : `Nombre de dépenses en commun, sur ${involved === 1 ? `${isMe ? 'ma' : 'sa'} seule dépense` : `${mine} ${String(involved)}`}. Hors remboursements et revenus.`;
   return {
     labels: ['Dépensé par le groupe', isMe ? 'Ma part' : 'Sa part', isMe ? "J'ai payé" : `${person} a payé`],
     ...figures,
     span,
     partnersTitle: isMe ? 'Avec qui je partage le plus' : `Avec qui ${person} partage le plus`,
-    partnersNote,
+    partnersNote: figures.partners.length === 0 ? 'Aucune dépense partagée dans ces filtres.' : undefined,
   };
 }
 

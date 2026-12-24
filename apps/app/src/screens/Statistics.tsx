@@ -32,7 +32,7 @@ import { MemberGrid } from './MemberGrid.tsx';
 import styles from './Statistics.module.css';
 import { ExpenseSizes, PaidAndShares, Partners } from './StatsBlocks.tsx';
 import { StatsCard, StatsTable } from './StatsCard.tsx';
-import { TagRing } from './StatsTags.tsx';
+import { TagBars } from './StatsTags.tsx';
 import { useBackdropClose } from './useBackdropClose.ts';
 import { useToday } from './useToday.ts';
 import { useWidth } from './useWidth.ts';
@@ -107,7 +107,7 @@ export function Statistics({
     return (
       <>
         <p className={layout.muted}>{m.stats_to_complete()}</p>
-        <button className={layout.link} type="button" onClick={onWithoutToComplete}>
+        <button className={styles.without} type="button" onClick={onWithoutToComplete}>
           {m.stats_without_to_complete()}
         </button>
       </>
@@ -126,15 +126,7 @@ export function Statistics({
           curves={curves}
           onCurves={onCurves}
         />
-        <BalanceWeeks
-          view={view}
-          history={history}
-          axis={axis}
-          period={filter.period}
-          person={person}
-          today={today}
-          note={showsBalancesNote(filter)}
-        />
+        <BalanceWeeks view={view} history={history} axis={axis} period={filter.period} person={person} today={today} />
       </>
     );
   if (span === undefined) {
@@ -155,7 +147,8 @@ export function Statistics({
   return (
     <ChartTouchProvider filter={listFilter} person={person} link={link} follow={onLink}>
       <div className={styles.blocks}>
-        <StatsCard label={m.stats_key_figures()}>
+        {/* Straight on the ground, without a card. */}
+        <section className={styles.keyFigures} aria-label={m.stats_key_figures()}>
           <dl className={styles.total}>
             <dt className={styles.label}>{m.stats_spent()}</dt>
             <dd className={styles.big}>{formatCents(figures.total)}</dd>
@@ -165,14 +158,14 @@ export function Statistics({
             <div className={styles.keyFigure}>
               <KeyLabel text={isMe ? m.stats_share_mine() : m.stats_share_other()} link={link({ kind: 'involved', members: [person] })} />
               <dd className={styles.figure}>{formatCents(figures.share)}</dd>
-              <dd className={styles.note}>
+              <dd className={layout.visuallyHidden}>
                 {percent === 'under1' ? m.stats_share_under_one() : m.stats_share_percent({ percent: String(percent) })}
               </dd>
             </div>
             <div className={styles.keyFigure}>
               <KeyLabel text={isMe ? m.stats_paid_mine() : m.stats_paid_other({ name })} link={link({ kind: 'payer', member: person })} />
               <dd className={styles.figure}>{formatCents(figures.paid)}</dd>
-              <dd className={styles.note}>
+              <dd className={layout.visuallyHidden}>
                 {figures.paidCount === 0
                   ? m.stats_paid_none()
                   : figures.paidCount === 1
@@ -181,7 +174,7 @@ export function Statistics({
               </dd>
             </div>
           </dl>
-        </StatsCard>
+        </section>
         <StatsCard
           title={m.stats_months_title()}
           legend={[
@@ -203,7 +196,7 @@ export function Statistics({
         <PaidAndShares view={view} person={person} figures={blocks} />
         <Partners view={view} person={person} figures={blocks} />
         <ExpenseSizes figures={blocks} />
-        <TagRing blocks={tagBlocks} chosen={tagType} onChoose={onTagType} />
+        <TagBars blocks={tagBlocks} chosen={tagType} onChoose={onTagType} />
       </div>
     </ChartTouchProvider>
   );

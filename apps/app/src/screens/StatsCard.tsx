@@ -6,16 +6,8 @@ import styles from './Statistics.module.css';
 /** A color of the charts, the same meaning on every block: what a member paid, a share, or the rest of the group. */
 export type ChartColor = 'paid' | 'share' | 'rest';
 
-type StatsCardProps = (
-  | {
-      /** The block's title, shown. */
-      readonly title: string;
-    }
-  | {
-      /** The block's name, for a screen reader alone. */
-      readonly label: string;
-    }
-) & {
+interface StatsCardProps {
+  readonly title: string;
   /** A line under the title. */
   readonly note?: string | undefined;
   /** What each color of the block means, under its title. */
@@ -23,22 +15,19 @@ type StatsCardProps = (
   /** A control at the end of the title's line. */
   readonly action?: ReactNode;
   readonly children: ReactNode;
-};
+}
 
 /** A block of the statistics: a white card, its title and the legend of its colors. */
-export function StatsCard(props: StatsCardProps): ReactNode {
+export function StatsCard({ title, note, legend, action, children }: StatsCardProps): ReactNode {
   const titleId = useId();
-  const { note, legend, action, children } = props;
   return (
-    <section className={styles.card} {...('title' in props ? { 'aria-labelledby': titleId } : { 'aria-label': props.label })}>
-      {'title' in props ? (
-        <div className={styles.head}>
-          <h2 id={titleId} className={styles.title}>
-            {props.title}
-          </h2>
-          {action}
-        </div>
-      ) : null}
+    <section className={styles.card} aria-labelledby={titleId}>
+      <div className={styles.head}>
+        <h2 id={titleId} className={styles.title}>
+          {title}
+        </h2>
+        {action}
+      </div>
       {note === undefined ? null : <p className={styles.cardNote}>{note}</p>}
       {legend === undefined ? null : (
         <ul className={styles.legend}>

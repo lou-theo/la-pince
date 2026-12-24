@@ -251,8 +251,6 @@ export interface ReferenceStats {
   readonly members: readonly (readonly [string, number, number])[];
   /** Expenses in common with the person, what the person paid for each, what each paid for the person. */
   readonly partners: readonly (readonly [string, number, number, number])[];
-  /** Expenses the person has a share of, which the line under the title of the partners counts. */
-  readonly involved: number;
   readonly sizes: readonly (readonly [number, number | 'under1'])[];
   readonly median: number;
   readonly mean: number;
@@ -323,7 +321,6 @@ export function stats(filter: ReferenceFilter, me: string, person: string, today
     months,
     members: members.map((row) => [label(row.name), row.paid, row.share]),
     partners: partners.map((row) => [label(row.name), row.common, row.paidFor, row.paidBy]),
-    involved: kept.filter((operation) => shareOf(operation, person) !== 0).length,
     sizes: counts.map((count, index) => [count, percents[index] ?? 0]),
     median,
     mean: Math.floor((2 * total + totals.length) / (2 * totals.length)),

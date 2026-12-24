@@ -44,7 +44,7 @@ const rows = () =>
   within(card())
     .getAllByRole('row')
     .map((row) => [...row.querySelectorAll('th, td')].map((cell) => plain(cell.textContent)));
-/** The line of the day read, then the pill after its face: the name and the amount shown, and what a screen reader says instead. */
+/** The line of the day read, then the line of the person shown after its face: the name and the amount shown, and what a screen reader says instead. */
 const reading = () => [
   plain(card().querySelector('[aria-live] > p')?.textContent ?? null),
   ...[...(card().querySelector('li')?.children ?? [])].slice(1).map((part) => plain(part.textContent)),
@@ -151,16 +151,16 @@ describe('the card « Les soldes dans le temps »', () => {
   });
 });
 
-/** The pills of the card, the button « Ajouter » aside: their name, the amount shown and what a screen reader says, and the color of their curve. */
-const pills = () =>
-  [...card().querySelectorAll('li')]
-    .filter((pill) => pill.querySelector('button') === null)
-    .map((pill) => [[...pill.children].slice(1).map((part) => plain(part.textContent)), /added\d|person/.exec(pill.className)?.[0]] as const);
+/** The lines under the chart: their name, the amount shown and what a screen reader says, and the color of their curve. */
+const lines = () =>
+  [...card().querySelectorAll('ul[aria-live] > li')].map(
+    (line) => [[...line.children].slice(1, 4).map((part) => plain(part.textContent)), /added\d|person/.exec(line.className)?.[0]] as const,
+  );
 
 describe('touching the curves', () => {
   const slider = () => within(card()).getByRole('slider', { name: 'Jour lu sur les courbes' });
-  /** The day of the slider, as a screen reader says it, and the amounts of the pills. */
-  const read = () => [slider().getAttribute('aria-valuetext'), ...pills().map(([parts]) => parts[1])];
+  /** The day of the slider, as a screen reader says it, and the amounts of the lines. */
+  const read = () => [slider().getAttribute('aria-valuetext'), ...lines().map(([parts]) => parts[1])];
   const filterTags = () => screen.getByRole('button', { name: /^Modifier les filtres : / }).getAttribute('aria-label');
   const titles = () => screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
   const press = async (user: Awaited<ReturnType<typeof open>>['user'], keys: string) => {
@@ -170,7 +170,7 @@ describe('touching the curves', () => {
     await user.keyboard(keys);
   };
 
-  it('reads a day chosen by the keys in the pills, with a dotted line and a dot on the curve, until Escape', async () => {
+  it('reads a day chosen by the keys in the lines, with a dotted line and a dot on the curve, until Escape', async () => {
     const { user } = await open();
     await press(user, '{Home}');
     expect(reading()[0]).toBe('Au 20 octobre 2026, le jour touché :Voir ce jour');
@@ -263,7 +263,7 @@ describe('the curves added', () => {
   it('shows each member added in the next color, on a scale fitted to every curve, and reads the day touched for each', async () => {
     const { user } = await open();
     await add(user, 'Chloé', 'Alice');
-    expect(pills()).toStrictEqual([
+    expect(lines()).toStrictEqual([
       [['Moi', '−30,00 €', 'Moi, doit, 30,00 €'], 'person'],
       [['Chloé', '−5,00 €', 'Chloé, doit, 5,00 €'], 'added1'],
       [['Alice', '+35,00 €', 'Alice, en positif, 35,00 €'], 'added2'],
@@ -286,13 +286,30 @@ describe('the curves added', () => {
     const { user } = await open();
     await add(user, 'Chloé', 'Alice');
     await add(user, 'Chloé');
-    expect(pills().map(([, color]) => color)).toStrictEqual(['person', 'added2']);
+    expect(lines().map(([, color]) => color)).toStrictEqual(['person', 'added2']);
     await add(user, 'Chloé');
-    expect(pills().map(([[name], color]) => [name, color])).toStrictEqual([
+    expect(lines().map(([[name], color]) => [name, color])).toStrictEqual([
       ['Moi', 'person'],
       ['Chloé', 'added1'],
       ['Alice', 'added2'],
     ]);
+  });
+
+  it('takes a curve away by the cross of its line, mine without one, the day touched still read and the focus on « Ajouter »', async () => {
+    const { user } = await open();
+    await add(user, 'Chloé', 'Alice');
+    act(() => {
+      within(card()).getByRole('slider').focus();
+    });
+    await user.keyboard('{Home}');
+    expect(within(card()).getAllByRole('button', { name: /^Retirer / })).toHaveLength(2);
+    await user.click(within(card()).getByRole('button', { name: 'Retirer Chloé' }));
+    expect(lines().map(([[name], color]) => [name, color])).toStrictEqual([
+      ['Moi', 'person'],
+      ['Alice', 'added2'],
+    ]);
+    expect(reading()[0]).toBe('Au 20 octobre 2026, le jour touché :Voir ce jour');
+    expect(document.activeElement).toBe(within(card()).getByRole('button', { name: 'Ajouter des courbes' }));
   });
 
   it('lets the person shown leave the curves added, and keeps them from tab to tab', async () => {
@@ -300,18 +317,18 @@ describe('the curves added', () => {
     await add(user, 'Chloé', 'Alice');
     await user.click(screen.getByRole('button', { name: 'Statistiques de moi, changer de personne' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Chloé' }));
-    expect(pills().map(([[name]]) => name)).toStrictEqual(['Chloé', 'Alice']);
+    expect(lines().map(([[name]]) => name)).toStrictEqual(['Chloé', 'Alice']);
     // The grid leaves the person shown out.
     await user.click(within(card()).getByRole('button', { name: 'Ajouter des courbes' }));
     expect(within(grid()).queryByRole('button', { name: 'Chloé' })).toBeNull();
     await user.click(within(grid()).getByRole('button', { name: 'OK' }));
     await user.click(screen.getByRole('link', { name: 'Soldes' }));
     await user.click(screen.getByRole('link', { name: 'Stats' }));
-    expect(pills().map(([[name]]) => name)).toStrictEqual(['Chloé', 'Alice']);
+    expect(lines().map(([[name]]) => name)).toStrictEqual(['Chloé', 'Alice']);
     // Back to me: Chloé is no longer added.
     await user.click(screen.getByRole('button', { name: 'Statistiques de Chloé, changer de personne' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Bruno (moi)' }));
-    expect(pills().map(([[name]]) => name)).toStrictEqual(['Moi', 'Alice']);
+    expect(lines().map(([[name]]) => name)).toStrictEqual(['Moi', 'Alice']);
   });
 
   it('adds four members at most, the others unavailable', async () => {
@@ -328,6 +345,6 @@ describe('the curves added', () => {
     expect(within(grid()).getByRole('button', { name: 'Fanny' }).hasAttribute('disabled')).toBe(true);
     expect(within(grid()).getByRole('button', { name: 'Alice' }).hasAttribute('disabled')).toBe(false);
     await user.click(within(grid()).getByRole('button', { name: 'OK' }));
-    expect(pills().map(([, color]) => color)).toStrictEqual(['person', 'added1', 'added2', 'added3', 'added4']);
+    expect(lines().map(([, color]) => color)).toStrictEqual(['person', 'added1', 'added2', 'added3', 'added4']);
   });
 });

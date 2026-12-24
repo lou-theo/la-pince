@@ -2626,13 +2626,13 @@ const STATS_TAGGED: Tagged = [
 ];
 
 const TAG_BLOCK = 'Par étiquette';
-const tagRing = (page: Page): Locator => statsBlock(page, TAG_BLOCK);
+const tagBlock = (page: Page): Locator => statsBlock(page, TAG_BLOCK);
 
 /**
  * The statistics of the first member with the expenses of `STATS_TAGGED`, the block « Par étiquette » under the band, in the dark theme with
  * `dark`; `days` keeps them alone, by the days after the demo group's last expense, from the 26th to the 29th of November; `then` acts on the block.
  */
-const openTagRing = (
+const openTagStats = (
   { days = true, dark = false }: { days?: boolean; dark?: boolean },
   then?: (page: Page) => Promise<void>,
 ): Pick<Screen, 'reach' | 'leave'> =>
@@ -3687,25 +3687,25 @@ export const screens: readonly Screen[] = [
       await scrollToBlock(page, PARTNERS_BLOCK);
     },
   },
-  { name: 'stats-etiquettes', label: 'Statistiques : par étiquette, dépenses du 26 au 29 novembre', ...openTagRing({}) },
+  { name: 'stats-etiquettes', label: 'Statistiques : par étiquette, dépenses du 26 au 29 novembre', ...openTagStats({}) },
   {
     name: 'stats-etiquettes-tout',
     label: 'Statistiques : par étiquette, sans filtre, « Sans catégorie » la plus grosse part',
-    ...openTagRing({ days: false }),
+    ...openTagStats({ days: false }),
   },
   {
     name: 'stats-etiquettes-feuille',
     label: 'Statistiques : par étiquette, la feuille « Répartir par »',
-    ...openTagRing({}, async (page) => {
-      await tagRing(page).locator('button[aria-haspopup="dialog"]').click();
+    ...openTagStats({}, async (page) => {
+      await tagBlock(page).locator('button[aria-haspopup="dialog"]').click();
       await page.locator('dialog[open] ul button').first().waitFor();
     }),
   },
   {
     name: 'stats-etiquettes-lieu',
     label: 'Statistiques : par étiquette, le type Lieu choisi',
-    ...openTagRing({}, async (page) => {
-      await tagRing(page).locator('button[aria-haspopup="dialog"]').click();
+    ...openTagStats({}, async (page) => {
+      await tagBlock(page).locator('button[aria-haspopup="dialog"]').click();
       await page.locator('dialog[open] ul button').nth(2).click();
       await page.locator('dialog[open]').waitFor({ state: 'detached' });
     }),
@@ -3713,22 +3713,22 @@ export const screens: readonly Screen[] = [
   {
     name: 'stats-etiquettes-beaucoup',
     label: 'Statistiques : par étiquette, plus de six étiquettes dépliées',
-    ...openTagRing({}, async (page) => {
-      await tagRing(page).locator('button[aria-expanded]').click();
-      await tagRing(page).locator('button[aria-expanded="true"]').scrollIntoViewIfNeeded();
+    ...openTagStats({}, async (page) => {
+      await tagBlock(page).locator('button[aria-expanded]').click();
+      await tagBlock(page).locator('button[aria-expanded="true"]').scrollIntoViewIfNeeded();
     }),
   },
   {
     name: 'stats-touche-etiquette',
-    label: 'Statistiques : par étiquette, une ligne touchée, sa tranche de l’anneau en avant et le lien vers ses dépenses',
-    ...openTagRing({}, async (page) => {
-      await tagRing(page).locator('button[aria-pressed]').first().click({ timeout: 2000 });
+    label: 'Statistiques : par étiquette, une ligne touchée et le lien vers ses dépenses',
+    ...openTagStats({}, async (page) => {
+      await tagBlock(page).locator('button[aria-pressed]').first().click({ timeout: 2000 });
     }),
   },
   {
     name: 'stats-etiquettes-sombre',
     label: 'Statistiques : par étiquette, thème sombre',
-    ...openTagRing({ dark: true }),
+    ...openTagStats({ dark: true }),
   },
   { name: 'soldes', label: 'Soldes', reach: openBalances },
   {

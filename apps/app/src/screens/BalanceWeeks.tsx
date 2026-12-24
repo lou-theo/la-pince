@@ -27,8 +27,6 @@ interface BalanceWeeksProps {
   readonly period: Period;
   readonly person: MemberId;
   readonly today: string;
-  /** Whether a filter other than the period is set, which the card then says it ignores. */
-  readonly note: boolean;
 }
 
 // Rows shown before « Voir les N membres »: the person shown and four others.
@@ -50,7 +48,7 @@ const FALLBACK_WEEKS = FALLBACK_WIDTH - NAMES_ROOM - AMOUNTS_ROOM;
  * or of today for the week under way, with the operations dated ahead; a cursor on a week, the latest by default, whose balances end each row.
  * Sliding the cursor or touching a column touches that week, the link to its operations beside its date.
  */
-export function BalanceWeeks({ view, history, axis, period, person, today, note }: BalanceWeeksProps): ReactNode {
+export function BalanceWeeks({ view, history, axis, period, person, today }: BalanceWeeksProps): ReactNode {
   const weeks = useMemo(() => balanceWeeks(axis), [axis]);
   const balances = useMemo(() => weeks.map((week) => shownBalances(history, week.to, today)), [weeks, history, today]);
   const rows = useMemo(() => {
@@ -71,7 +69,7 @@ export function BalanceWeeks({ view, history, axis, period, person, today, note 
   const shown = open ? rows : rows.slice(0, ROWS);
   const title = m.stats_weeks_title();
   return (
-    <StatsCard title={title} note={note ? m.stats_balances_note() : undefined}>
+    <StatsCard title={title}>
       <div className={styles.map}>
         <div className={styles.names} aria-hidden="true">
           <span className={styles.head} />

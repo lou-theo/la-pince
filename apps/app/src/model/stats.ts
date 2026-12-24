@@ -180,8 +180,6 @@ export const SIZE_BOUNDS = [1_000, 2_500, 5_000, 10_000] as const;
 export interface BlockFigures {
   /** Every member who paid or has a share, and the person shown even without: by what they paid, then their share, then the group's order. */
   readonly members: readonly MemberSpending[];
-  /** Expenses the person shown has a share of, below zero included. */
-  readonly involved: number;
   /** The others with an expense in common or an amount between them: by expenses in common, then the sum of both amounts, then the group's order. */
   readonly partners: readonly Partner[];
   /** Expenses per size, a lower bound in a size and the upper one out of it: one count more than `SIZE_BOUNDS`. */
@@ -253,7 +251,6 @@ export function blockFigures(operations: readonly { readonly effect: Effect }[],
   const spendingOf = (member: MemberId) => entry(spending, member, () => ({ paid: 0, share: 0 }));
   const partnerOf = (member: MemberId) => entry(partners, member, () => ({ common: 0, paidFor: 0, paidBy: 0 }));
   const totals: number[] = [];
-  let involved = 0;
   for (const { effect } of operations) {
     if (!effect.countsAsSpending) {
       continue;
@@ -266,7 +263,6 @@ export function blockFigures(operations: readonly { readonly effect: Effect }[],
       spendingOf(member).share += amount;
     }
     if (myShare(effect, person) !== 0) {
-      involved += 1;
       for (const { member } of effect.shares) {
         if (member !== person) {
           partnerOf(member).common += 1;
@@ -290,7 +286,6 @@ export function blockFigures(operations: readonly { readonly effect: Effect }[],
     members: [...spending]
       .map(([member, figures]) => ({ member, ...figures }))
       .toSorted((a, b) => (a.paid !== b.paid ? b.paid - a.paid : a.share !== b.share ? b.share - a.share : place(a.member) - place(b.member))),
-    involved,
     partners: [...partners]
       .map(([member, figures]) => ({ member, ...figures }))
       .toSorted((a, b) => {
