@@ -58,8 +58,3 @@ button.submit {
 .cancel {
   composes: dismiss from '../styles/shapes.module.css';
 }
-
-/* A link that leads further, in the place of « Annuler ». */
-button.otherwise {
-  color: var(--color-accent);
-}

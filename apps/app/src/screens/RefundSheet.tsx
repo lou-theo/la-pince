@@ -147,7 +147,7 @@ export function RefundSheet({
             {frame.sending ? m.form_saving() : amount === undefined ? m.refund_submit() : m.refund_submit_amount({ amount: formatCents(amount) })}
           </button>
           <button
-            className={`${confirm.cancel ?? ''} ${confirm.submit ?? ''} ${confirm.otherwise ?? ''}`}
+            className={`${confirm.other ?? ''} ${confirm.submit ?? ''}`}
             type="button"
             onClick={() => {
               navigate('/nouveau-revenu', { state: { carried: refundFields(state, expense.id, view.me) } });
