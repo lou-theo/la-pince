@@ -1,7 +1,9 @@
-/* Dark on the light theme, light on the dark one: it stands out from the cards it floats over. */
+/* Dark on the light theme, light on the dark one: it stands out from the cards it floats over. Within the column on a computer. */
 .band {
-  position: sticky;
-  bottom: calc(env(safe-area-inset-bottom) + var(--space-2));
+  position: fixed;
+  right: max(var(--space-4), calc((100% - var(--column-width)) / 2 + var(--space-4)));
+  bottom: calc(env(safe-area-inset-bottom) + var(--space-4));
+  left: max(var(--space-4), calc((100% - var(--column-width)) / 2 + var(--space-4)));
   z-index: 1;
   display: flex;
   align-items: center;
@@ -58,4 +60,9 @@
 .action:disabled {
   cursor: progress;
   opacity: 0.7;
+}
+
+/* What is only told gives way to what can be undone, above it: the captures not kept with an expense, told over any screen. */
+:global(body:has([data-band='undo'])) .band[data-band='told'] {
+  translate: 0 -4.5rem;
 }

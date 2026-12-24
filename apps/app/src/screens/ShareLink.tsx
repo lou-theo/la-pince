@@ -85,7 +85,7 @@ export function ShareLink({ token, title }: { readonly token: string; readonly t
   const sharing = useShareLink(token, title);
   return (
     <div className={styles.share}>
-      <button className={layout.iconButton} type="button" aria-label={m.share_link()} onClick={() => void sharing.share()}>
+      <button className={layout.barButton} type="button" aria-label={m.share_link()} onClick={() => void sharing.share()}>
         <ShareIcon />
       </button>
       <ShareOutcome sharing={sharing} />

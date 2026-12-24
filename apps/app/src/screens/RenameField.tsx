@@ -150,7 +150,7 @@ export function RenameField<E extends string>({
             }
           }}
         />
-        <button className={`${styles.icon ?? ''} ${styles.save ?? ''}`} type="submit" aria-label={m.rename_save()} aria-disabled={blocked}>
+        <button className={styles.save} type="submit" aria-label={m.rename_save()} aria-disabled={blocked}>
           <svg
             viewBox="0 0 24 24"
             fill="none"
@@ -163,7 +163,7 @@ export function RenameField<E extends string>({
             <path d="M5 12.5l4.5 4.5L19 7.5" />
           </svg>
         </button>
-        <button className={styles.icon} type="button" aria-label={m.rename_cancel()} aria-disabled={busy} onClick={cancel}>
+        <button className={styles.cancel} type="button" aria-label={m.rename_cancel()} aria-disabled={busy} onClick={cancel}>
           <CloseIcon />
         </button>
       </div>

@@ -82,7 +82,7 @@ describe('creating a group', () => {
     // In place of « Nouveau groupe »: going back does not offer to create it again.
     expect(location.history).not.toContain('/nouveau-groupe');
     expect(screen.getByText('Je suis Agathe')).toBeDefined();
-    expect(screen.getByText('Ajoute la première avec le bouton +.')).toBeDefined();
+    expect(screen.getByText('Ajoute la première avec le bouton Ajouter.')).toBeDefined();
     expect(listPhoneGroups().map(({ token, title }) => [token, title])).toStrictEqual([[created?.token, 'Ski à Morzine']]);
     expect(instance.groups().get(created?.token ?? '')?.members).toHaveLength(3);
 

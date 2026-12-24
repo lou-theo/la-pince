@@ -3,8 +3,8 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { centsToInput, formatCents } from '../model/money.ts';
+import sheet from '../styles/sheet.module.css';
 import { useHoldUpdate } from '../update/appUpdate.ts';
-import sheet from './Me.module.css';
 import { SheetHead } from './MethodSheet.tsx';
 import { CopyButton, CopyFallback, PayerMethods, useCopy } from './PayerMethods.tsx';
 import styles from './PaymentMethods.module.css';

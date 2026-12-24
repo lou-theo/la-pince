@@ -462,17 +462,12 @@ button.line {
   line-height: 1.4;
 }
 
-/* With the element, to win over the accent of the shared button whatever the order the style sheets load in. */
-button.danger {
-  background: var(--color-danger);
+.danger {
+  composes: danger from '../styles/shapes.module.css';
+
+  min-height: 3.25rem;
 }
 
 .cancel {
-  min-height: 3.125rem;
-  border: none;
-  background: transparent;
-  color: var(--color-text);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
+  composes: dismiss from '../styles/shapes.module.css';
 }

@@ -26,9 +26,10 @@ import {
   readDraft,
   takenTypes,
 } from '../model/paymentMethods.ts';
+import sheet from '../styles/sheet.module.css';
 import { useHoldUpdate } from '../update/appUpdate.ts';
 import { CloseIcon } from './FormFrame.tsx';
-import sheet from './Me.module.css';
+import me from './Me.module.css';
 import { methodName, methodTitle } from './PayerMethods.tsx';
 import { PaymentLogo } from './PaymentLogo.tsx';
 import styles from './PaymentMethods.module.css';
@@ -382,10 +383,10 @@ function Field({ field, draft, mine, error, onChange }: FieldProps): ReactNode {
 
 function Hint({ draft, mine, name }: { readonly draft: MethodDraft; readonly mine: boolean; readonly name: string }): ReactNode {
   if (draft.type === 'paypal') {
-    return <p className={sheet.hint}>{mine ? m.method_paypal_hint_me() : m.method_paypal_hint({ name })}</p>;
+    return <p className={me.hint}>{mine ? m.method_paypal_hint_me() : m.method_paypal_hint({ name })}</p>;
   }
   if (draft.type === 'bankTransfer') {
-    return <p className={sheet.hint}>{mine ? m.method_holder_hint_me() : m.method_holder_hint({ name })}</p>;
+    return <p className={me.hint}>{mine ? m.method_holder_hint_me() : m.method_holder_hint({ name })}</p>;
   }
   return null;
 }

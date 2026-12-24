@@ -3,10 +3,10 @@ import { type ReactNode, type RefObject, useId, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import { emojiName, type EmojiRow, isSearch, type PickerSection, pickerSections } from '../model/emojiPicker.ts';
+import sheet from '../styles/sheet.module.css';
 import { EmojiGlyph, type EmojiView } from './EmojiGlyph.tsx';
 import styles from './EmojiPicker.module.css';
 import layout from './Layout.module.css';
-import sheet from './Me.module.css';
 import { useBackdropClose } from './useBackdropClose.ts';
 
 interface EmojiChoiceProps {

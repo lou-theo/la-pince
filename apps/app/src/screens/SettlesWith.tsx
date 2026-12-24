@@ -4,11 +4,11 @@ import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState 
 import { editErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { guestsOf, referentOf, settlesWithChoices, type SettlesWithConflict, settlesWithConflict } from '../model/guests.ts';
+import sheet from '../styles/sheet.module.css';
 import { holdUpdate } from '../update/appUpdate.ts';
 import { Avatar } from './Avatar.tsx';
 import balances from './Balances.module.css';
 import { Chevron } from './Chevron.tsx';
-import sheet from './Me.module.css';
 import grid from './MemberGrid.module.css';
 import { SheetHead } from './MethodSheet.tsx';
 import methods from './PaymentMethods.module.css';

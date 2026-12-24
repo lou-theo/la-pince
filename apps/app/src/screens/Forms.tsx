@@ -116,7 +116,7 @@ export function EditExpense({ view, expense }: { readonly view: GroupView; reado
 function CloseBar({ href, heading }: { readonly href: string; readonly heading: string }) {
   return (
     <ScreenBar>
-      <Link className={layout.iconButton} href={href} aria-label={m.form_close()}>
+      <Link className={layout.barButton} href={href} aria-label={m.form_close()}>
         <CloseIcon />
       </Link>
       <h1 className={`${layout.name ?? ''} ${styles.heading ?? ''}`}>{heading}</h1>

@@ -86,17 +86,7 @@
 }
 
 .arrow {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--color-text);
-  cursor: pointer;
+  composes: raisedIcon from '../styles/shapes.module.css';
 }
 
 .arrow svg {
@@ -105,8 +95,10 @@
 }
 
 .arrow:disabled {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
   color: var(--color-border);
-  cursor: default;
 }
 
 /* Seven columns from Monday, the days of the range joined in a pale band. */

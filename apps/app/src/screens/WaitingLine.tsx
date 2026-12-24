@@ -48,7 +48,7 @@ function NoticeButton({ kind, label, onClick, disabled, onFocusLost }: WaitingAc
   return (
     <button
       ref={button}
-      className={`${styles.noticeAction ?? ''} ${(kind === 'remind' ? styles.remind : undefined) ?? ''}`}
+      className={kind === 'remind' ? styles.remind : styles.noticeAction}
       type="button"
       aria-haspopup={kind === 'share' ? 'dialog' : undefined}
       aria-disabled={disabled}

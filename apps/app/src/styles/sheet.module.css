@@ -1,0 +1,57 @@
+/* A sheet rising from the bottom over a darkened screen, a modal dialog. In the layer of the shapes, as they are: the rules of a screen win. */
+@layer reset, shapes;
+
+@layer shapes {
+  .sheet {
+    width: 100%;
+    max-width: var(--column-width);
+    /* A tall sheet stops below the status bar, the installed app on an iPhone drawing under it. */
+    max-height: calc(100dvh - max(var(--space-6), env(safe-area-inset-top)));
+    margin: auto auto 0;
+    padding: 0;
+    border: none;
+    border-radius: 1.125rem 1.125rem 0 0;
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+
+  .sheet::backdrop {
+    background: var(--color-scrim);
+  }
+
+  .sheetContent {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-4) max(var(--space-6), env(safe-area-inset-bottom));
+  }
+
+  .handle {
+    align-self: center;
+    width: 2.5rem;
+    height: 0.25rem;
+    border-radius: 0.125rem;
+    background: var(--color-border);
+  }
+
+  .sheetHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .sheetTitle {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 700;
+  }
+
+  .close {
+    composes: raisedIcon from './shapes.module.css';
+  }
+
+  .close svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}

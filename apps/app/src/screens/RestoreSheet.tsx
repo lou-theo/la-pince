@@ -10,11 +10,11 @@ import { deletionsIn, refundsOfDeleted, type Restoration, restoration, restorati
 import { formatCents } from '../model/money.ts';
 import { deletionOf } from '../model/operationForm.ts';
 import { refundedTotal } from '../model/refund.ts';
+import sheet from '../styles/sheet.module.css';
 import type { QueueError } from '../sync/groupStore.ts';
 import { holdUpdate } from '../update/appUpdate.ts';
 import { Band, BandDetail, BandTitle } from './Band.tsx';
 import layout from './Layout.module.css';
-import sheet from './Me.module.css';
 import styles from './RestoreSheet.module.css';
 import { useBackdropClose } from './useBackdropClose.ts';
 import { useMounted } from './useMounted.ts';

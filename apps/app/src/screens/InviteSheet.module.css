@@ -35,11 +35,5 @@
 }
 
 .later {
-  min-height: 3.125rem;
-  border: none;
-  background: transparent;
-  color: var(--color-text);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
+  composes: dismiss from '../styles/shapes.module.css';
 }

@@ -105,11 +105,11 @@ export function BackBar({
   return (
     <ScreenBar>
       {'href' in back ? (
-        <Link className={styles.iconButton} href={back.href} aria-label={label}>
+        <Link className={styles.barButton} href={back.href} aria-label={label}>
           {arrow}
         </Link>
       ) : (
-        <button className={styles.iconButton} type="button" aria-label={label} onClick={back.onBack}>
+        <button className={styles.barButton} type="button" aria-label={label} onClick={back.onBack}>
           {arrow}
         </button>
       )}

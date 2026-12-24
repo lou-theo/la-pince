@@ -52,6 +52,7 @@ describe('backOf', () => {
     expect(backOf('reimbursement', '/soldes/remboursements')).toBe('/soldes/remboursements');
     expect(backOf('reimbursement', '/moi')).toBe('/moi');
     expect(backOf('reimbursement', '/')).toBe('/');
+    expect(backOf('reimbursement', '/statistiques')).toBe('/statistiques');
     expect(backOf('reimbursement', sheetHref(alice, '/moi/groupe'))).toBe('/membres/m1?retour=%2Fmoi%2Fgroupe');
     // A sheet without its own way back, or with a foreign one, leads back to the balances from there.
     expect(backOf('reimbursement', '/membres/m1')).toBe('/membres/m1?retour=%2Fsoldes');
@@ -73,6 +74,7 @@ describe('backOf', () => {
     expect(hostile.map((retour) => backOf('reimbursement', retour))).toStrictEqual(hostile.map(() => '/soldes'));
     expect(backOf('sheet', '/membres/m1?retour=%2Fmoi')).toBe('/soldes');
     expect(backOf('sheet', '/')).toBe('/soldes');
+    expect(backOf('sheet', '/statistiques')).toBe('/soldes');
   });
 });
 

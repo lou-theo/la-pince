@@ -242,7 +242,7 @@ function Segmented<T extends string>({ label, value, options, onChange }: Segmen
 interface PeopleProps {
   readonly view: GroupView;
   readonly title: string;
-  /** Label of the round button that opens the grid of the members. */
+  /** Label of the button that opens the grid of the members. */
   readonly add: string;
   readonly chosen: readonly MemberId[];
   readonly onChange: (chosen: MemberId[]) => void;

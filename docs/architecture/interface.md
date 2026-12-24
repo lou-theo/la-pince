@@ -40,13 +40,15 @@ Le retrait d'une capture depuis la visionneuse et la restauration d'une version 
 
 Elle peut s'ouvrir sous le doigt, un de ses boutons à la place de celui qui l'a ouverte : ceux qui agissent ignorent les touchers pendant 0,4 s, le second toucher d'un double appui n'y répondant donc pas (une animation CSS, l'iPhone comptant ce toucher comme un premier) ; le focus va d'abord à « Annuler », pour qu'Entrée maintenue n'y réponde pas non plus.
 
-La feuille « Mes groupes », ouverte du titre du bandeau, est un `dialog` modal du bas de même, aux classes de feuille de `Me.module.css` ([mes-groupes.md](mes-groupes.md)).
+La feuille « Mes groupes », ouverte du titre du bandeau, est un `dialog` modal du bas de même, aux classes de feuille de `src/styles/sheet.module.css` ([mes-groupes.md](mes-groupes.md)).
 
 ## Bandeau d'annulation
 
 Repères : `src/screens/Band.tsx`.
 
 Après « C'est payé » ou un changement de photo, un bandeau en bas de l'écran propose d'annuler ; il part au bout de 15 s, en quittant l'écran ou remplacé par un nouveau, celui d'un paiement comme celui d'une photo sur la même fiche (décision [Édition du groupe](../decisions/edition-du-groupe.md)).
+
+Il est fixé au-dessus du menu ou, sans menu, au bas de l'écran, même quand la page est courte, et `Layout` lui laisse sa place à la fin de la page (`data-band`), où qu'un écran le rende, pour que la dernière ligne défile au-dessus de lui. Un bandeau qui ne fait que dire (captures non gardées) monte au-dessus de celui qui propose d'annuler.
 
 ## Modèle
 
@@ -62,7 +64,17 @@ Montants formatés par `Intl.NumberFormat` sur une chaîne décimale tirée des 
 
 CSS modules et variables CSS, sans bibliothèque ; une colonne à la largeur d'un téléphone, centrée sur ordinateur.
 
-Une règle qui en surcharge une autre vit dans le même CSS module qu'elle, écrite après elle (par `composes`, comme `.oneLine` sur `.reading` dans `Statistics.module.css`) : à spécificité égale, la dernière règle de la feuille gagne, et l'ordre des modules dans la feuille suit celui où le code les importe, que rien ne fixe ; une surcharge posée dans le module d'un autre écran, même après un `composes: x from './Autre.module.css'`, peut rester sans effet dans l'app construite.
+Les formes communes sont des classes partagées, prises par `composes: <classe> from '../styles/shapes.module.css'` : boutons en relief (`primary`, `danger`, `bandAction`, `secondary`, `raised`, `raisedIcon`, `pill`, `chip`), réponse qui ferme une feuille sans rien changer (`dismiss`), choix entre deux ou trois vues (`segmented` et `segment`), titre d'un jour ou d'une section (`heading`), rangée qui défile sans rogner l'ombre de ses boutons (`scrollRow`), boutons fixes au bas d'un écran (`bottomActions`), cartes collées (`lines` et `line`, `lineLink`, `lineAction`, `lineDanger`), chiffre de tête (`figure`, `figureLarge`, `figureLabel`), coche (`tick`) et étiquette d'état (`badge`).
+
+La feuille du bas (`sheet`, `sheetContent`, `handle`, `sheetHead`, `sheetTitle`, `close`) est dans `src/styles/sheet.module.css`, importé par chaque écran qui en ouvre une.
+
+Le relief dit ce qui se touche : une ombre dure sous le bouton, haute de `--lift` et de la couleur `--edge`, qu'un appui enfonce ; un bouton dessiné plus bas que 44 px se touche quand même sur 44 px ; une carte et un champ restent à plat. Les couleurs de ces ombres, du bouton éteint et l'ombre du bandeau sont des variables de `global.css`, claires et sombres.
+
+`shapes.module.css` et `sheet.module.css` posent leurs règles dans une couche CSS (`@layer reset, shapes`), et la remise à zéro des boutons de `global.css` dans celle d'en dessous : une règle d'un écran, hors de toute couche, l'emporte donc sur la forme commune quel que soit l'ordre des modules dans la feuille. Une règle hors couche sur `button` ou `input` écraserait ces formes.
+
+Entre deux modules d'écran, une règle qui en surcharge une autre vit dans le même CSS module qu'elle, écrite après elle (par `composes`, comme `.oneLine` sur `.reading` dans `Statistics.module.css`) : à spécificité égale, la dernière règle de la feuille gagne, et l'ordre des modules dans la feuille suit celui où le code les importe, que rien ne fixe ; une surcharge posée dans le module d'un autre écran, même après un `composes: x from './Autre.module.css'`, peut rester sans effet dans l'app construite.
+
+« + Ajouter » est dans le menu du bas (`BottomNav.tsx`), donc sur chaque écran qui a ce menu, sous le nom accessible « Ajouter une dépense » ; il passe l'écran d'où il part à la saisie, dont la croix y ramène ([saisie.md](saisie.md)).
 
 `Layout` colle le bandeau du haut et isole l'écran en dessous (`isolation: isolate` sur `.page`) : ce qu'un écran met au premier plan (case de la semaine du curseur, ligne touchée) ne vaut que dans l'écran, sous le bandeau, ses barres fixes du bas comprises, et ce qui doit couvrir le bandeau passe par un `dialog` modal ; `soldes-semaine-par-semaine.spec.ts` le vérifie dans Chromium et WebKit.
 

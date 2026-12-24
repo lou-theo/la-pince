@@ -36,7 +36,7 @@ const operationLink = 'main a[href*="/operations/"]';
 const balancesTab = 'nav a[href$="/soldes"]';
 // The arrow of an operation opened, back to the list.
 const detailBack = 'header a[href$="/"]';
-const newExpenseLink = 'main a[href$="/nouvelle-depense"]';
+const newExpenseLink = 'a[href$="/nouvelle-depense"]';
 // Lines of the ranking, each opening a member's sheet, the largest balance first: under the balances' address before, at their own since.
 const memberLine = 'main a[href*="membres/"]';
 const transfersLink = 'main a[href$="/soldes/remboursements"]';
@@ -331,7 +331,7 @@ const withMethods =
 
 // The last section of a member's sheet, under a title of its own: the payment methods, or before them the transfers.
 const lastSheetSection = 'main section:has(> h3)';
-// « Ajouter un moyen », the dashed button below the methods, by its class (the selectors avoid the interface's texts).
+// « Ajouter un moyen », the button below the methods, by its class (the selectors avoid the interface's texts).
 const addMethod = 'main button[class^="_add_"]';
 
 /** Scrolls the last section of the sheet open to the middle of the screen. */

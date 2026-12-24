@@ -3,11 +3,11 @@ import { type ReactNode, useId, useRef, useState } from 'react';
 
 import { photoErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
+import sheet from '../styles/sheet.module.css';
 import { holdUpdate } from '../update/appUpdate.ts';
 import styles from './Balances.module.css';
 import { Band, BandDetail, BandTitle, useBand } from './Band.tsx';
 import { CloseIcon } from './FormFrame.tsx';
-import sheet from './Me.module.css';
 import { reducePhoto } from './reducePhoto.ts';
 import { useBackdropClose } from './useBackdropClose.ts';
 import { useMounted } from './useMounted.ts';

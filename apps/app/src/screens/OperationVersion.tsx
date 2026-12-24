@@ -59,7 +59,7 @@ export function OperationVersion({
     [parsed, revision, view.history, view.outbox, view.groupEmoji, view.tagTypes, view.tags],
   );
   const close = (
-    <Link className={layout.iconButton} href={`/operations/${id}/historique`} aria-label={m.version_back()}>
+    <Link className={layout.barButton} href={`/operations/${id}/historique`} aria-label={m.version_back()}>
       <CloseIcon />
     </Link>
   );
@@ -140,12 +140,12 @@ function VersionNav({
   const { number, count, previous, next, author, recordedAt } = version;
   const arrow = (to: string | undefined, label: string, path: string) =>
     to === undefined ? (
-      <button className={layout.iconButton} type="button" disabled aria-label={label}>
+      <button className={layout.barButton} type="button" disabled aria-label={label}>
         <ArrowIcon path={path} />
       </button>
     ) : (
       // Each step replaces the one before: back, or the cross, leads to the history whatever the number of steps.
-      <Link className={layout.iconButton} href={`/operations/${id}/versions/${to}`} replace aria-label={label}>
+      <Link className={layout.barButton} href={`/operations/${id}/versions/${to}`} replace aria-label={label}>
         <ArrowIcon path={path} />
       </Link>
     );

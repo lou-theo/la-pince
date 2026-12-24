@@ -3,6 +3,7 @@ import { type ReactNode, useId, useRef, useState } from 'react';
 
 import { editErrorMessage, photoErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
+import sheet from '../styles/sheet.module.css';
 import { holdUpdate, useHoldUpdate } from '../update/appUpdate.ts';
 import { CloseIcon } from './FormFrame.tsx';
 import styles from './Me.module.css';
@@ -145,7 +146,7 @@ export function AddMember({ online, taken, onAdd, photos, onPhoto }: AddMemberPr
       )}
       <dialog
         ref={dialog}
-        className={styles.sheet}
+        className={sheet.sheet}
         aria-labelledby={titleId}
         onClose={() => {
           current.current = undefined;
@@ -161,18 +162,18 @@ export function AddMember({ online, taken, onAdd, photos, onPhoto }: AddMemberPr
         {...backdrop}
       >
         <form
-          className={styles.sheetContent}
+          className={sheet.sheetContent}
           onSubmit={(event) => {
             event.preventDefault();
             void add();
           }}
         >
-          <span className={styles.handle} aria-hidden="true" />
-          <div className={styles.sheetHead}>
-            <h2 id={titleId} className={styles.sheetTitle}>
+          <span className={sheet.handle} aria-hidden="true" />
+          <div className={sheet.sheetHead}>
+            <h2 id={titleId} className={sheet.sheetTitle}>
               {m.add_member_title()}
             </h2>
-            <button className={styles.close} type="button" aria-label={m.form_close()} onClick={close}>
+            <button className={sheet.close} type="button" aria-label={m.form_close()} onClick={close}>
               <CloseIcon />
             </button>
           </div>

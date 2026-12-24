@@ -58,7 +58,7 @@ Une question (« Passer en dépense ? », « Passer en revenu ? ») ne se pose q
 
 Le formulaire de l'autre type remplace le formulaire quitté dans l'historique : le retour du téléphone mène à l'écran d'avant, pas à un formulaire vidé.
 
-La croix du formulaire atteint ramène à l'écran d'où le premier formulaire s'est ouvert : la liste pour une dépense, la fiche du membre ou les remboursements suggérés pour un remboursement ouvert de là. Ce retour passe par `?retour=` vers la page de remboursement et, vers une dépense ou un revenu, par `retour` dans l'état de l'entrée de l'historique, relu par `carriedBack` (`back.ts`) avec les mêmes écrans admis que `?retour=`.
+La croix du formulaire atteint ramène à l'écran d'où le premier formulaire s'est ouvert : l'écran du menu d'où « + Ajouter » a été touché (liste, soldes, remboursements suggérés ou statistiques) pour une dépense, la fiche du membre ou les remboursements suggérés pour un remboursement ouvert de là. Ce retour passe par `?retour=` vers la page de remboursement et, vers une dépense ou un revenu, par `retour` dans l'état de l'entrée de l'historique, relu par `carriedBack` (`back.ts`) avec les mêmes écrans admis que `?retour=`.
 
 Un revenu ouvert depuis la fiche d'une dépense se ferme vers cette fiche, mais un passage vers une dépense ou un remboursement ramène à la liste : la fiche d'une opération n'est pas un écran de départ admis par `?retour=`.
 

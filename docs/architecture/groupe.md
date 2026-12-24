@@ -206,7 +206,7 @@ Là où l'étape des notifications vient, « Recevoir les notifications ? » s'o
 
 La création retient la mise à jour de l'app de l'envoi à la fermeture de la feuille (ou à la sortie du groupe), pour qu'un rechargement ne la fasse pas perdre.
 
-Un groupe sans dépense dit « Aucune dépense pour l'instant. » puis « Ajoute la première avec le bouton +. ».
+Un groupe sans dépense dit « Aucune dépense pour l'instant. » puis « Ajoute la première avec le bouton Ajouter. ».
 
 Tests : `newGroup.test.ts` (validation), `NewGroup.test.tsx` (accès depuis la page de base, étiquettes, prénom tapé sans « + », doublon, erreur réseau puis nouvel essai au même jeton et au même corps, jeton pris puis nouveau jeton, jeton pris deux fois, hors ligne, icône, groupe ouvert en tant que le créateur avec la feuille et la liste du téléphone, réponse arrivée après la sortie de l'écran, feuille absente à la réouverture), `groupStore.test.ts` (choix avant la copie).
 

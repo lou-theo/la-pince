@@ -1,5 +1,7 @@
-/* The type shown, at the end of the title's line: a pill in its tint, as a tag chosen by the app. */
+/* The type shown, at the end of the title's line, named in its color. */
 .chip {
+  composes: raised from '../styles/shapes.module.css';
+
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -7,14 +9,9 @@
   max-width: 60%;
   height: 2.125rem;
   padding: 0 0.625rem 0 0.75rem;
-  border: 1px solid color-mix(in srgb, var(--tag-strong) 25%, var(--tag-tint));
-  border-radius: 1.0625rem;
-  background: var(--tag-tint);
   color: var(--tag-strong);
-  font: inherit;
   font-size: 0.875rem;
   font-weight: 700;
-  cursor: pointer;
 }
 
 .chip svg {

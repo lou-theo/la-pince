@@ -340,7 +340,7 @@ function ThemePicker() {
       </span>
       <div className={styles.themeOptions} role="radiogroup" aria-labelledby={title}>
         {themes.map(([value, label]) => (
-          <label key={value} className={`${styles.themeOption ?? ''} ${choice === value ? (styles.themeChosen ?? '') : ''}`}>
+          <label key={value} className={styles.themeOption}>
             <input
               type="radio"
               name={name}

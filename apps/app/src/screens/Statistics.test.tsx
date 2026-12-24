@@ -587,7 +587,7 @@ describe('touching the charts', () => {
     ]);
     await user.click(screen.getByRole('button', { name: 'septembre 2026' }));
     expect(reading()).toBe('Septembre 2026 · aucune dépense');
-    expect(screen.queryByRole('link', { name: /dépense/ })).toBeNull();
+    expect(within(screen.getByRole('main')).queryByRole('link', { name: /dépense/ })).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Statistiques de moi, changer de personne' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Chloé' }));

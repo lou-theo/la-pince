@@ -385,6 +385,20 @@ describe('adding an expense', () => {
     expect(screen.getByRole('button', { name: /^Sans titre/ }).textContent).not.toContain('€');
   });
 
+  it('opens from every screen of the menu, and closes back to it, its type changed or not', async () => {
+    const { user, location } = await openAsBruno('/soldes');
+    await user.click(screen.getByRole('link', { name: 'Ajouter une dépense' }));
+    expect(at(location)).toBe('/nouvelle-depense');
+    await user.click(screen.getByRole('button', { name: 'Fermer' }));
+    expect(at(location)).toBe('/soldes');
+
+    await user.click(screen.getByRole('link', { name: 'Stats' }));
+    await user.click(screen.getByRole('link', { name: 'Ajouter une dépense' }));
+    await user.click(within(screen.getByRole('navigation', { name: 'Type' })).getByRole('button', { name: 'Remboursement' }));
+    await user.click(screen.getByRole('button', { name: 'Fermer' }));
+    expect(at(location)).toBe('/statistiques');
+  });
+
   it('asks before closing what was typed, and closes at once otherwise', async () => {
     const { user, location } = await openAsBruno();
     await user.click(screen.getByRole('link', { name: 'Ajouter une dépense' }));

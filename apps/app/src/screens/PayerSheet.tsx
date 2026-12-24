@@ -14,10 +14,10 @@ import {
   payersTotal,
   reachedByDiscounts,
 } from '../model/operationForm.ts';
+import sheet from '../styles/sheet.module.css';
 import { Avatar } from './Avatar.tsx';
 import { Case, CloseIcon, invalid } from './FormFrame.tsx';
 import layout from './Layout.module.css';
-import sheet from './Me.module.css';
 import { MemberGrid } from './MemberGrid.tsx';
 import styles from './OperationForm.module.css';
 import split from './SplitStep.module.css';

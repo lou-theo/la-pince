@@ -27,19 +27,17 @@
 }
 
 .icon {
-  --emoji-size: 1.75rem;
+  composes: raised from '../styles/shapes.module.css';
 
+  --emoji-size: 1.75rem;
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
   width: 3rem;
   padding: 0;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius);
-  background: var(--color-surface);
   color: var(--color-muted);
-  cursor: pointer;
 }
 
 .icon svg {
@@ -48,17 +46,16 @@
 }
 
 .add {
+  composes: raised from '../styles/shapes.module.css';
+
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
   width: 3.25rem;
   padding: 0;
-  border: 1px solid var(--color-accent);
   border-radius: var(--radius);
-  background: transparent;
   color: var(--color-accent);
-  cursor: pointer;
 }
 
 .add svg {
@@ -66,9 +63,8 @@
   height: 1.25rem;
 }
 
-.icon:disabled,
-.add:disabled {
-  cursor: default;
+.icon[aria-disabled='true'],
+.add[aria-disabled='true'] {
   opacity: 0.5;
 }
 

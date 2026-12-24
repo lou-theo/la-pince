@@ -35,7 +35,8 @@
   height: 2.125rem;
   padding: 0 0.75rem;
   border: 1px solid var(--color-border);
-  border-radius: 1.0625rem;
+  border-radius: 0.625rem;
+  box-shadow: 0 1px 0 var(--edge-light);
   background: color-mix(in srgb, var(--color-text) 5%, var(--color-surface));
   color: var(--color-text);
   font: inherit;
@@ -47,6 +48,7 @@
 .none[aria-pressed='true'] {
   padding-left: 0.5rem;
   border-color: var(--color-text);
+  box-shadow: 0 1px 0 var(--color-text);
   background: var(--color-text);
   color: var(--color-surface);
   font-weight: 600;

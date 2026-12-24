@@ -1,0 +1,370 @@
+/* The shapes every screen shares, taken by `composes: <class> from '../styles/shapes.module.css'`. In a cascade layer: a rule of a screen's own
+   module, outside any layer, wins over them whatever the order the style sheets load in. Relief stays under what is touched, cards and fields flat. */
+@layer reset, shapes;
+
+@layer shapes {
+  /* A hard shadow under what is touched, `--lift` high; pressed, it sinks to its last pixel. */
+  .primary,
+  .danger,
+  .bandAction,
+  .secondary,
+  .raised,
+  .pill,
+  .chip {
+    box-shadow: 0 var(--lift) 0 var(--edge);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .primary:focus-visible,
+  .danger:focus-visible,
+  .bandAction:focus-visible,
+  .secondary:focus-visible,
+  .raised:focus-visible,
+  .pill:focus-visible,
+  .chip:focus-visible,
+  .segment:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  .primary:active:not(:disabled, [aria-disabled='true']),
+  .danger:active:not(:disabled, [aria-disabled='true']),
+  .bandAction:active:not(:disabled, [aria-disabled='true']),
+  .secondary:active:not(:disabled, [aria-disabled='true']),
+  .raised:active:not(:disabled, [aria-disabled='true']),
+  .pill:active:not(:disabled, [aria-disabled='true']),
+  .chip:active {
+    translate: 0 calc(var(--lift) - 1px);
+    box-shadow: 0 1px 0 var(--edge);
+  }
+
+  /* The one action of a screen or a sheet, then the one that deletes. */
+  .primary,
+  .danger {
+    --lift: 4px;
+    --edge: var(--edge-accent);
+
+    border: none;
+    border-radius: var(--radius);
+    background: var(--color-accent);
+    color: var(--color-accent-text);
+    font-weight: 700;
+  }
+
+  .danger {
+    --edge: var(--edge-danger);
+
+    background: var(--color-danger);
+    color: var(--color-danger-text);
+  }
+
+  /* The action at the end of the top band, « + Ajouter » of the bottom menu, or a short « OK ». */
+  .bandAction {
+    --lift: 3px;
+    --edge: var(--edge-accent);
+
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-height: 2.5rem;
+    padding: 0 var(--space-4);
+    border: none;
+    border-radius: 0.875rem;
+    background: var(--color-accent);
+    color: var(--color-accent-text);
+    font-size: 0.9375rem;
+    font-weight: 700;
+  }
+
+  /* Off, it stays readable. */
+  .primary:disabled,
+  .primary[aria-disabled='true'],
+  .danger:disabled,
+  .danger[aria-disabled='true'],
+  .bandAction:disabled,
+  .bandAction[aria-disabled='true'] {
+    --edge: var(--edge-off);
+
+    background: var(--color-off);
+    color: var(--color-muted);
+    cursor: default;
+  }
+
+  /* Another action than the main one. */
+  .secondary {
+    --lift: 3px;
+    --edge: var(--edge-light);
+
+    border: 1px solid var(--edge);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-weight: 600;
+  }
+
+  /* A small button: an icon, the name of the group, « C'est payé ». */
+  .raised,
+  .chip {
+    --lift: 2px;
+    --edge: var(--edge-light);
+
+    border: 1px solid var(--edge);
+    border-radius: 0.75rem;
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+
+  .secondary:disabled,
+  .secondary[aria-disabled='true'],
+  .raised:disabled,
+  .raised[aria-disabled='true'] {
+    color: var(--color-muted);
+    cursor: default;
+  }
+
+  /* Drawn lower than 44 px, a button is still touched over 44 px. */
+  .bandAction,
+  .raised {
+    position: relative;
+  }
+
+  .bandAction::after,
+  .raised::after {
+    position: absolute;
+    inset: min(0px, (100% - 2.75rem) / 2);
+    content: '';
+  }
+
+  /* A small button around an icon alone. */
+  .raisedIcon {
+    composes: raised;
+
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    border-radius: 0.875rem;
+  }
+
+  /* A round pill of the band (filters, person of the statistics); pressed, it takes the accent. */
+  .pill {
+    --lift: 2px;
+    --edge: var(--edge-light);
+
+    border: 1px solid var(--edge);
+    border-radius: 999px;
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+
+  .pill[aria-pressed='true'] {
+    --edge: var(--color-text);
+
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+    color: var(--color-accent-text);
+  }
+
+  /* A choice among several, in a sheet; the one in force (`aria-pressed`, or `data-active` on what holds its button) tinted and edged with the accent. */
+  .chip[aria-pressed='true'],
+  .chip[data-active='true'] {
+    --edge: var(--color-accent);
+
+    background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface));
+  }
+
+  /* A choice between two or three views: a flat track, the segment chosen alone raised (`aria-pressed`, `aria-selected`, `aria-current`, or the radio it
+     holds). */
+  .segmented {
+    display: flex;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-1) 0.375rem;
+    border-radius: var(--radius);
+    background: var(--color-mine);
+  }
+
+  .segment {
+    border: 1px solid transparent;
+    border-radius: 0.75rem;
+    background: transparent;
+    color: var(--color-muted);
+    font-weight: 500;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .segment[aria-pressed='true'],
+  .segment[aria-selected='true'],
+  .segment[aria-current='page'],
+  .segment:has(input:checked) {
+    border-color: var(--edge-light);
+    background: var(--color-surface);
+    box-shadow: 0 2px 0 var(--edge-light);
+    color: var(--color-text);
+    font-weight: 600;
+  }
+
+  /* The answer that closes a sheet and changes nothing (« Annuler », « Plus tard »), words alone under its buttons. */
+  .dismiss {
+    min-height: 3rem;
+    border: none;
+    background: none;
+    color: var(--color-text);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .dismiss:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+
+  /* The title of a day or of a section, above its cards. */
+  .heading {
+    color: var(--color-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  /* Cards of one group stuck together: `lines` on the list, `line` on each card, a child of the list or the one thing in each child. */
+  .lines {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .line {
+    border-radius: 0.25rem;
+    background: var(--color-surface);
+  }
+
+  .lines > .line:first-child,
+  .lines > :first-child > .line {
+    border-top-left-radius: var(--radius);
+    border-top-right-radius: var(--radius);
+  }
+
+  .lines > .line:last-child,
+  .lines > :last-child > .line {
+    border-bottom-left-radius: var(--radius);
+    border-bottom-right-radius: var(--radius);
+  }
+
+  /* A card of such a group that is touched: it leads to a screen (its chevron at the end), or does something (its icon at the head, `lineAction`), red
+     when it takes away (`lineDanger` besides). */
+  .lineLink {
+    composes: line;
+
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: 3.25rem;
+    padding: var(--space-2) var(--space-4);
+    border: none;
+    color: var(--color-text);
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .lineAction {
+    composes: lineLink;
+
+    font-weight: 600;
+  }
+
+  .lineAction > svg:first-child {
+    flex: none;
+    width: 1.375rem;
+    height: 1.375rem;
+  }
+
+  .lineDanger {
+    color: var(--color-danger);
+  }
+
+  .lineLink:disabled,
+  .lineLink[aria-disabled='true'] {
+    cursor: default;
+    opacity: 0.5;
+  }
+
+  /* The figure that leads a block, straight on the ground, its words small above it. */
+  .figure {
+    margin: 0;
+    font-size: 1.375rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .figureLarge {
+    composes: figure;
+
+    font-size: 1.75rem;
+    font-weight: 800;
+  }
+
+  .figureLabel {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
+
+  /* What is chosen in a grid or a list: a disc of the text's color and its tick, over the corner of an avatar or in its place in a line. */
+  .tick {
+    width: 1.25rem;
+    height: 1.25rem;
+    fill: var(--color-text);
+    stroke: var(--color-background);
+  }
+
+  /* A state beside a name (« invité »), never touched. */
+  .badge {
+    display: inline-block;
+    flex: none;
+    padding: 0.0625rem 0.5rem;
+    border-radius: 999px;
+    background: var(--color-mine);
+    color: var(--color-text);
+    font-size: 0.6875rem;
+    font-weight: 600;
+  }
+
+  /* A row of buttons that scrolls sideways clips what goes under it: room for their shadow, taken back so that nothing moves. */
+  .scrollRow {
+    display: flex;
+    overflow-x: auto;
+    margin-bottom: -3px;
+    padding-bottom: 3px;
+    scrollbar-width: none;
+  }
+
+  /* The buttons of a screen, at its bottom whatever its length, within the column on a computer; the screen leaves room under itself. */
+  .bottomActions {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-3) max(var(--space-4), calc((100% - var(--column-width)) / 2 + var(--space-4)))
+      max(var(--space-4), env(safe-area-inset-bottom));
+    border-top: 1px solid var(--color-border);
+    background: var(--color-background);
+  }
+}
