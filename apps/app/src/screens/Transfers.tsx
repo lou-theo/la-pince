@@ -121,7 +121,7 @@ function SingleTransfer({
   const Struck = paid ? 's' : 'span';
   return (
     <li
-      className={`${styles.card ?? ''} ${styles.transferLine ?? ''} ${styles.single ?? ''} ${paid ? (styles.paid ?? '') : ''}`}
+      className={`${styles.card ?? ''} ${styles.transferLine ?? ''} ${styles.single ?? ''} ${transfer.to === view.me ? (styles.mineText ?? '') : ''} ${paid ? (styles.paid ?? '') : ''}`}
       aria-label={paid ? m.transfer_paid_line({ line: paidText(view, row) }) : undefined}
     >
       <Avatar member={memberOf(view, transfer.from)} view={view} />
@@ -215,24 +215,6 @@ export function TransferLine({
   if (paying && methods.length === 0 && !payingFirst) {
     setPaying(false);
   }
-  const settleButton = <SettleButton view={view} transfer={transfer} settle={settle} />;
-  if (asks) {
-    return (
-      <li className={classes}>
-        <div className={styles.asksLine}>
-          {other}
-          <span className={styles.name} title={line}>
-            {text}
-          </span>
-          <span className={styles.transferAmount}>{amount}</span>
-        </div>
-        <div className={styles.asksKeys}>
-          {request}
-          {settleButton}
-        </div>
-      </li>
-    );
-  }
   return (
     <li className={classes}>
       {methods.length === 0 ? (
@@ -274,7 +256,8 @@ export function TransferLine({
           }}
         />
       ) : null}
-      {settleButton}
+      {request}
+      <SettleButton view={view} transfer={transfer} settle={settle} />
     </li>
   );
 }

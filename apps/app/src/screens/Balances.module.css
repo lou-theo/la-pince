@@ -197,6 +197,7 @@
 .debtors .single {
   min-height: 3.25rem;
   padding-left: var(--space-3);
+  border-top: 0;
 }
 
 .singleText {
@@ -415,24 +416,26 @@
 
 /* A line of « Me doivent » I can act on: who and how much, then « Demander », or where the request stands, beside « C'est payé », of the same width. */
 .asks {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.625rem;
-  padding: var(--space-3);
+  flex-wrap: wrap;
+  row-gap: 0.3125rem;
+  animation: untouchable 0.4s;
+  padding: var(--space-3) var(--space-3) calc(var(--space-3) + 2px);
 }
 
-.asksLine {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
+/* « Demander » arrives once the server answered and pushes the lines down: a touch meant for a line must not record the refund of the one that took its
+   place (see `ConfirmSheet.module.css`). */
+@keyframes untouchable {
+  from,
+  to {
+    pointer-events: none;
+  }
 }
 
-.asksKeys {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-2);
-  align-items: center;
-  padding-bottom: 2px;
+/* What starts the second line: the elements stay siblings, so that « C'est payé » keeps the focus when « Demander » arrives. */
+.asks::after {
+  content: '';
+  flex-basis: 100%;
+  order: 1;
 }
 
 .ask {
@@ -442,7 +445,14 @@
   font-weight: 600;
 }
 
-.asksKeys > button {
+.asks > .ask,
+.asks > .askNote,
+.asks > .settle {
+  flex: 1 1 0;
+  order: 2;
+}
+
+.asks > button {
   justify-content: center;
   min-height: 2.5rem;
   padding: 0 var(--space-2);
@@ -484,10 +494,17 @@
 
 /* Narrow phones: a name goes on a second line rather than be cut, « invité » under it, and the badges of a line to pay pass under its amount. */
 @media (width < 23.4375rem) {
+  .cardHead,
   .transferLine {
     gap: var(--space-2);
   }
 
+  .debtors .transferLine:not(.single) {
+    padding-left: calc(var(--space-3) + 1.75rem + var(--space-2));
+  }
+
+  .cardHead .name,
+  .cardHead .taggedName,
   .transferLine .name,
   .transferLine .taggedName {
     overflow: visible;
@@ -495,6 +512,7 @@
     white-space: normal;
   }
 
+  .cardHead .tagged,
   .transferLine .tagged,
   .singleName,
   .singleTo {
@@ -531,10 +549,11 @@
     font-size: 0.9375rem;
   }
 
-  .debtors .transferLine {
+  .debtors .transferLine:not(.single) {
     padding-left: var(--space-3);
   }
 
+  .cardHead,
   .transferLine {
     --avatar-size: 1.5rem;
   }
