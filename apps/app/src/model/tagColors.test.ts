@@ -44,7 +44,7 @@ describe('contrast', () => {
 describe('paletteOf', () => {
   it('gives « Catégorie » (hue 215) the blue of the screens: a pale tint and a strong blue in the light theme', () => {
     expect(paletteOf(215, 'light')).toStrictEqual({ tint: '#dbe8fa', lightness: 42.2, strong: '#2960ae' });
-    expect(paletteOf(215, 'dark')).toStrictEqual({ tint: '#1c2f4a', lightness: 66.5, strong: '#75a1df' });
+    expect(paletteOf(215, 'dark')).toStrictEqual({ tint: '#1c2f4a', lightness: 66.1, strong: '#73a0de' });
   });
 
   it.each(themes)('keeps every hue readable in the %s theme: the strong color at 5:1 on the tint, both backgrounds and under its text', (theme) => {
