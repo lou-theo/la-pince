@@ -2194,7 +2194,7 @@ const keptExpense = ({
         const adding = page.locator('form section[aria-label] button[aria-label="Ajouter une capture"]');
         if (add === 'ask') {
           await adding.click({ timeout: 5000 });
-          await page.locator('[role="alert"] button').first().waitFor({ timeout: 2000 });
+          await page.locator('dialog[open] button:visible').first().waitFor({ timeout: 2000 });
           return;
         }
         const chooser = page.waitForEvent('filechooser');
