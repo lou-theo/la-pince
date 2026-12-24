@@ -73,7 +73,7 @@ Le calcul d'une demande (lecture des opérations en JSON, `countedEffects`, sold
 
 ## App
 
-Repères : `src/screens/MemberBalance.tsx` (`AskLink`), `src/screens/useRefundRequests.ts`, `src/model/refundRequests.ts`, `src/model/notification.ts`, `src/model/back.ts` (`payHref`).
+Repères : `src/screens/MemberBalance.tsx` (`AskButton`), `src/screens/useRefundRequests.ts`, `src/model/refundRequests.ts`, `src/model/notification.ts`, `src/model/back.ts` (`payHref`).
 
 ### « Demander » dans « Me doivent »
 

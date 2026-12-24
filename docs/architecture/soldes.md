@@ -34,7 +34,7 @@ Sous 375 px de large, un nom passe à la ligne au lieu d'être coupé, « invit�
 
 Repères : `ReimbursementForm.tsx`.
 
-Dans l'ordre : mon solde, ou celui de la personne d'où vient la page, puis le montant et la date, puis « De » et « À », et la grille des membres.
+Dans l'ordre : le solde de qui donne, à défaut de qui reçoit (`balanceContext`), puis le montant et la date, puis « De » et « À », et la grille des membres.
 
 ## Modèle
 
