@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import { m } from '../i18n/paraglide/messages.js';
 import type { InstallOutcome } from '../install/platform.ts';
@@ -27,6 +27,7 @@ import {
   sharePoints,
   ShareSheet,
 } from './InstallScene.tsx';
+import layout from './Layout.module.css';
 import { useMounted } from './useMounted.ts';
 
 /** The guides built so far; the others offer nothing yet. */
@@ -198,8 +199,7 @@ function iosStepsOf(guide: 'ios_safari' | 'ios_safari_26' | 'ios_share', drawn: 
             ),
           },
         ];
-  const choice: readonly Step[] =
-    guide === 'ios_safari_26' ? [{ instruction: m.install_ios_layout(), note: m.install_ios_layout_note(), choice: true }] : [];
+  const choice: readonly Step[] = guide === 'ios_safari_26' ? [{ instruction: m.install_ios_layout(), choice: true }] : [];
   return [...choice, ...toShare, ...throughShare];
 }
 
@@ -343,7 +343,7 @@ interface InstallGuideProps extends Drawn {
 }
 
 /**
- * The guide of a browser, a step at a time: La Pince mimics the gesture on a phone drawn, the instruction below, « Précédent » and « Suivant ».
+ * The guide of a browser, a step at a time: La Pince mimics the gesture on a phone drawn, the instruction and « Suivant » below, the way back above.
  * With `android_button`, the app's « Installer » opens the browser's window at once: accepted, the guide ends on the icon to touch; dismissed, it
  * closes, the person having said no.
  */
@@ -352,8 +352,9 @@ export function InstallGuide({ guide, maybeInstalled = false, title, host, insta
   // Once installed, the steps before lead nowhere: the window opens once.
   const [installed, setInstalled] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const question = useId();
   const mounted = useMounted();
-  // Safari's compact bar first, its default.
+  // Safari's compact bar until one is chosen: its default, on which the steps are counted.
   const [bar, setBar] = useState<ChosenBar>('compact');
   // A browser that cannot install says so first; the steps of a shortcut come once asked.
   const [shortcut, setShortcut] = useState(false);
@@ -420,12 +421,47 @@ export function InstallGuide({ guide, maybeInstalled = false, title, host, insta
     <div className={styles.guide}>
       <span className={styles.handle} aria-hidden="true" />
       <div className={styles.guideHead}>
-        <div className={styles.guideTitles}>
-          <h2 ref={heading} className={styles.guideTitle} tabIndex={-1}>
-            {guide === 'cannot' && shortcut ? m.install_shortcut_title() : m.install_guide_title()}
-          </h2>
-          {intro ? null : <span className={styles.muted}>{m.install_guide_step({ step: index + 1, total: steps.length })}</span>}
-        </div>
+        {intro ? null : (
+          <button
+            className={styles.back}
+            type="button"
+            aria-label={m.install_guide_previous()}
+            // The shortcut's first step goes back to the browser's word that it cannot install.
+            disabled={(index === 0 && guide !== 'cannot') || installed}
+            onClick={() => {
+              if (index === 0) {
+                setShortcut(false);
+              } else {
+                setIndex(index - 1);
+              }
+            }}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+          </button>
+        )}
+        <h2 ref={heading} className={layout.visuallyHidden} tabIndex={-1}>
+          {guide === 'cannot' && shortcut ? m.install_shortcut_title() : m.install_guide_title()}
+        </h2>
+        {intro ? null : (
+          <>
+            <span className={layout.visuallyHidden}>{m.install_guide_step({ step: index + 1, total: steps.length })}</span>
+            <div className={styles.dots} aria-hidden="true">
+              {steps.map(({ instruction }, dot) => (
+                <span key={instruction} className={dot === index ? styles.dotCurrent : dot < index ? styles.dotDone : styles.dot} />
+              ))}
+            </div>
+          </>
+        )}
         <button className={styles.close} type="button" aria-label={m.install_guide_close()} onClick={onClose}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" />
@@ -441,47 +477,32 @@ export function InstallGuide({ guide, maybeInstalled = false, title, host, insta
         />
       ) : (
         <>
-          {step.choice === true ? (
-            <SafariBarChoice
-              value={bar}
-              onChange={setBar}
-              labels={{ group: m.install_ios_layout_label(), compact: m.install_ios_layout_compact(), bar: m.install_ios_layout_bar() }}
-            />
-          ) : (
-            // A new scene at each step, so that its animation starts over with the instruction.
-            <InstallScene key={`${guide}-${bar}-${String(index)}`} tap={step.tap} ripple={step.ripple} swipe={step.swipe}>
-              {step.screen}
-            </InstallScene>
-          )}
-          <div className={styles.instruction} aria-live="polite">
-            <h3 key={index} className={styles.instructionText}>
-              {step.instruction}
-            </h3>
-            {step.note === undefined ? null : <p className={styles.muted}>{step.note}</p>}
+          <div className={step.choice === true ? `${styles.step ?? ''} ${styles.stepChoice ?? ''}` : styles.step}>
+            <div className={styles.instruction} aria-live="polite">
+              <h3 key={index} id={question} className={styles.instructionText}>
+                {step.instruction}
+              </h3>
+              {step.note === undefined ? null : <p className={styles.muted}>{step.note}</p>}
+            </div>
+            {step.choice === true ? (
+              <SafariBarChoice
+                question={question}
+                onChoose={(chosen) => {
+                  setBar(chosen);
+                  setIndex(index + 1);
+                  // The picture touched goes with its step: the focus is kept in the guide.
+                  heading.current?.focus();
+                }}
+                labels={{ compact: m.install_ios_layout_compact(), bar: m.install_ios_layout_bar() }}
+              />
+            ) : (
+              // A new scene at each step, so that its animation starts over with the instruction.
+              <InstallScene key={`${guide}-${bar}-${String(index)}`} tap={step.tap} ripple={step.ripple} swipe={step.swipe}>
+                {step.screen}
+              </InstallScene>
+            )}
           </div>
-          <div className={styles.dots} aria-hidden="true">
-            {steps.map(({ instruction }, dot) => (
-              <span key={instruction} className={dot === index ? styles.dotCurrent : dot < index ? styles.dotDone : styles.dot} />
-            ))}
-          </div>
-          <div className={styles.buttons}>
-            <button
-              className={styles.secondary}
-              type="button"
-              // The shortcut's first step goes back to the browser's word that it cannot install.
-              disabled={(index === 0 && guide !== 'cannot') || installed}
-              onClick={() => {
-                if (index === 0) {
-                  setShortcut(false);
-                } else {
-                  setIndex(index - 1);
-                }
-              }}
-            >
-              {m.install_guide_previous()}
-            </button>
-            {primary}
-          </div>
+          {step.choice === true ? null : primary}
         </>
       )}
     </div>

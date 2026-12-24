@@ -208,17 +208,6 @@ describe('offer to install the app', () => {
     expect(screen.getByRole('heading', { name: 'Touche « Installer » ci-dessous' })).toBeDefined();
   });
 
-  it('says where to find it again in a group, not on the screen without one', () => {
-    const hint = 'Je le retrouverai sur ma page.';
-    render(<InstallOffer title="Week-end" platform={browser().platform} />);
-    expect(screen.getByText(hint)).toBeDefined();
-    cleanup();
-    localStorage.clear();
-    render(<InstallOffer platform={browser().platform} />);
-    expect(screen.getByRole('dialog', { name: offerTitle })).toBeDefined();
-    expect(screen.queryByText(hint)).toBeNull();
-  });
-
   it('remembers « Plus tard »', async () => {
     const user = userEvent.setup();
     render(<InstallOffer platform={browser().platform} />);
@@ -339,17 +328,16 @@ describe('guides of the iPhone', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('asks Safari 26 which bar it shows, the compact one first, and walks either', async () => {
+  it('asks Safari 26 which bar it shows, and walks the one touched', async () => {
     const user = userEvent.setup();
     render(<InstallOffer title="Week-end" platform={browser({ userAgent: safari26, prompt: 'absent' }).platform} />);
     await user.click(screen.getByRole('button', { name: "C'est parti" }));
     expect(screen.getByRole('heading', { level: 3 }).textContent).toBe("Qu'est-ce que tu vois en bas de ton écran ?");
-    const compact = screen.getByRole('button', { name: 'Une barre avec «\u00a0…\u00a0»' });
-    const bar = screen.getByRole('button', { name: 'Une barre avec Partager' });
-    expect(compact.getAttribute('aria-pressed')).toBe('true');
-    expect(bar.getAttribute('aria-pressed')).toBe('false');
     expect(step(1, 7)).toBeDefined();
-    await user.click(screen.getByRole('button', { name: 'Suivant' }));
+    // Touching a picture is the way on.
+    expect(screen.queryByRole('button', { name: 'Suivant' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Une barre avec «\u00a0…\u00a0»' }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: "Installer l'app" }));
     await walk(
       user,
       [
@@ -368,9 +356,6 @@ describe('guides of the iPhone', () => {
       await user.click(screen.getByRole('button', { name: 'Précédent' }));
     }
     await user.click(screen.getByRole('button', { name: 'Une barre avec Partager' }));
-    expect(screen.getByRole('button', { name: 'Une barre avec Partager' }).getAttribute('aria-pressed')).toBe('true');
-    expect(step(1, 6)).toBeDefined();
-    await user.click(screen.getByRole('button', { name: 'Suivant' }));
     await walk(
       user,
       [

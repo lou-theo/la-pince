@@ -1209,11 +1209,10 @@ const openIphoneGuide = async (page: Page, demo: Demo, browser: Iphone, step: nu
   await asIphone(page, browser);
   await arriveToOffer(page, demo);
   await page.locator(`${sheet} button`).first().click();
-  if (bar) {
-    await page.locator(`${sheet} button[aria-pressed]`).last().click();
-  }
   for (let at = 1; at < step; at += 1) {
-    await page.locator(`${sheet} button`).last().click();
+    // The first step of Safari 26: the pictures of its bars, the bar of buttons last, whose touch leads on.
+    const pictures = page.locator(`${sheet} [role="group"] button`);
+    await ((await pictures.count()) > 0 && !bar ? pictures.first() : page.locator(`${sheet} button`).last()).click();
   }
   await page.locator(`${sheet} h3`).waitFor();
 };

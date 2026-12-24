@@ -56,18 +56,15 @@ test.describe('Safari before 26', () => {
 test.describe('Safari 26', () => {
   test.use({ userAgent: safari26 });
 
-  test('chooses its bar first, the compact one by default, on the screen without a group', async ({ page }) => {
+  test('chooses its bar first, on the screen without a group', async ({ page }) => {
     await page.goto(`${appUrl()}/lien`);
     await page.getByRole('dialog', { name: "Installer l'app ?" }).getByRole('button', { name: "C'est parti" }).click();
     const guide = page.getByRole('dialog', { name: "Installer l'app" });
     await expect(guide.getByRole('heading', { level: 3 })).toHaveText("Qu'est-ce que tu vois en bas de ton écran ?");
-    await expect(guide.getByRole('button', { name: 'Une barre avec «\u00a0…\u00a0»' })).toHaveAttribute('aria-pressed', 'true');
     await expect(guide.getByText('Étape 1 sur 7')).toBeVisible();
     await guide.getByRole('button', { name: 'Une barre avec Partager' }).click();
-    await expect(guide.getByRole('button', { name: 'Une barre avec Partager' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(guide.getByText('Étape 1 sur 6')).toBeVisible();
+    await expect(guide.getByText('Étape 2 sur 6')).toBeVisible();
     await walk(page, [
-      "Qu'est-ce que tu vois en bas de ton écran ?",
       "Touche l'icône Partager, en bas de l'écran",
       "Fais défiler jusqu'à « Sur l'écran d'accueil »",
       "Touche « Sur l'écran d'accueil »",

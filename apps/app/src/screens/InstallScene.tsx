@@ -745,44 +745,33 @@ function BarPicture({ bar }: { readonly bar: 'compact' | 'bar' }): ReactNode {
 
 /**
  * The first step of Safari 26 or later: which bar Safari shows, which its settings choose and its user agent does not tell. Two pictures of the
- * bottom of the screen, the compact bar, Safari's default, chosen first.
+ * bottom of the screen, the one touched leading to its steps.
  */
 export function SafariBarChoice({
-  value,
-  onChange,
+  question,
+  onChoose,
   labels,
 }: {
-  readonly value: 'compact' | 'bar';
-  readonly onChange: (bar: 'compact' | 'bar') => void;
-  readonly labels: { readonly group: string; readonly compact: string; readonly bar: string };
+  /** Identifier of the question the pictures answer. */
+  readonly question: string;
+  readonly onChoose: (bar: 'compact' | 'bar') => void;
+  readonly labels: { readonly compact: string; readonly bar: string };
 }): ReactNode {
   return (
-    <div className={styles.choice} role="group" aria-label={labels.group}>
-      <span className={styles.choiceLabel} aria-hidden="true">
-        {labels.group}
-      </span>
-      <div className={styles.choiceOptions}>
-        {(['compact', 'bar'] as const).map((bar) => (
-          <button
-            key={bar}
-            className={styles.option}
-            type="button"
-            aria-pressed={value === bar}
-            onClick={() => {
-              onChange(bar);
-            }}
-          >
-            <BarPicture bar={bar} />
-            {labels[bar]}
-            {value === bar ? (
-              <svg className={styles.check} viewBox="0 0 26 26" aria-hidden="true">
-                <circle cx="13" cy="13" r="13" />
-                <path d="M7.5 13l3.5 3.5 7-8" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            ) : null}
-          </button>
-        ))}
-      </div>
+    <div className={styles.choice} role="group" aria-labelledby={question}>
+      {(['compact', 'bar'] as const).map((bar) => (
+        <button
+          key={bar}
+          className={styles.option}
+          type="button"
+          onClick={() => {
+            onChoose(bar);
+          }}
+        >
+          <BarPicture bar={bar} />
+          {labels[bar]}
+        </button>
+      ))}
     </div>
   );
 }
