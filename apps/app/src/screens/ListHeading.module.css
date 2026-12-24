@@ -1,25 +1,22 @@
 /* My balance over the list, a card leading to the balances. */
 .balance {
+  composes: line from '../styles/shapes.module.css';
+
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 3rem;
-  padding: var(--space-2) var(--space-3) var(--space-2) 0.875rem;
-  border-radius: var(--radius);
-  background: var(--color-surface);
+  min-height: 4.25rem;
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
   color: inherit;
   text-decoration: none;
-  font-variant-numeric: tabular-nums;
 }
 
+/* Smaller on a narrow phone, where a large amount still goes under its words. */
 .sentence {
-  flex: 1;
-  font-size: 0.9375rem;
-}
+  composes: figure from '../styles/shapes.module.css';
 
-.owes,
-.ahead {
-  font-weight: 700;
+  flex: 1;
+  font-size: min(1.375rem, 5.65vw);
 }
 
 .owes {
@@ -30,55 +27,59 @@
   color: var(--color-positive);
 }
 
+/* Drawn as a button, the whole card being the link. */
 .more {
+  composes: raised from '../styles/shapes.module.css';
+
   display: flex;
   flex: none;
   align-items: center;
-  gap: 0.125rem;
-  color: var(--color-muted);
-  font-size: 0.8125rem;
+  height: 2.25rem;
+  padding: 0 0.375rem 0 var(--space-3);
+  background: var(--color-background);
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
-/* What a filtered list adds up to: a large figure by row, the rest small on its right, which wraps on a narrow phone; a long label, « Pas encore dans
-   les soldes, hors supprimées », wraps too rather than leave it no room. */
+/* What a filtered list adds up to, straight on the ground. */
 .figures {
-  display: grid;
-  grid-template-columns: fit-content(60%) minmax(0, 1fr);
-  align-items: end;
-  gap: var(--space-1) var(--space-3);
-  margin: 0 var(--space-1);
-  font-variant-numeric: tabular-nums;
-}
-
-.headline,
-.details {
   display: flex;
   flex-direction: column;
-  margin: 0;
+  gap: var(--space-2);
+  margin: 0 var(--space-1);
 }
 
-.headline {
-  gap: 0.0625rem;
+/* The words on a line, then the sums under them: a label takes the width its neighbour leaves, whatever the sums, and what does not hold wraps. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: var(--space-2);
+}
+
+.row::after {
+  order: 1;
+  width: 100%;
+  content: '';
+}
+
+.figure {
+  display: contents;
 }
 
 .label {
-  color: var(--color-muted);
+  composes: figureLabel from '../styles/shapes.module.css';
+
   font-size: 0.75rem;
 }
 
 .amount {
-  font-size: 1.625rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
+  composes: figure from '../styles/shapes.module.css';
+
+  order: 2;
+  font-size: min(1.625rem, 6.65vw);
 }
 
-.details {
-  min-width: 0;
-  /* The last line on the baseline of the large figure. */
-  padding-bottom: 0.3125rem;
-  color: var(--color-muted);
-  font-size: 0.8125rem;
-  line-height: 1.35;
-  text-align: right;
+.figure + .figure > * {
+  margin-left: auto;
 }

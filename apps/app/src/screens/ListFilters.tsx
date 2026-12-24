@@ -3,6 +3,7 @@ import { type ReactNode, type RefObject, useLayoutEffect, useMemo, useRef, useSt
 
 import { m } from '../i18n/paraglide/messages.js';
 import { periodTag } from '../model/dates.ts';
+import { fitting } from '../model/fit.ts';
 import { isToComplete } from '../model/group.ts';
 import type { DeletedOperation } from '../model/history.ts';
 import { amountBound, hasAdvanced, isActive, type ListFilter, listing, NO_FILTER, normalized, withoutDeleted } from '../model/listFilter.ts';
@@ -31,16 +32,16 @@ interface ListFilterBarProps {
   readonly variant: 'list' | 'stats';
   /** The pill « À compléter » of the list, which takes the focus of the banner that presses it. */
   readonly toCompletePill: RefObject<HTMLButtonElement | null>;
-  /** The pill « Filtres » or the summary, whichever shows: the sheet can turn one into the other. */
+  /** The button « Filtres » or the summary, whichever shows: the sheet can turn one into the other. */
   readonly opener: RefObject<HTMLButtonElement | null>;
-  /** Put first in the band, the statistics' choice of a person. */
+  /** The statistics' choice of a person: after « Filtres », as the pills of the list, and before the summary. */
   readonly lead?: ReactNode;
 }
 
 /**
- * Filters of the list, in the band under the group's title: the pills « Me concerne », « À compléter » and « Filtres », or, once a criterion of
- * the sheet is set, a one-line summary of the filters that opens the sheet again and a cross that clears them all. The statistics share them,
- * without the pills: « Filtres » alone, or the summary of any filter.
+ * Filters of the list, in the band under the group's title: « Filtres », an icon alone, then the pills « Me concerne » and « À compléter », or,
+ * once a criterion of the sheet is set, a pill that says the filters set and opens the sheet again, and a cross that clears them all. The statistics
+ * share them, without the two pills: « Filtres », or the summary of any filter.
  */
 export function ListFilterBar({
   view,
@@ -73,9 +74,15 @@ export function ListFilterBar({
   // Those of the whole group, not said once « Me concerne » narrows what the pill keeps.
   const toComplete = filter.involvesMe ? 0 : view.waiting.filter(isToComplete).length;
   const filters = (
-    <button ref={opener} className={styles.pill} type="button" aria-haspopup="dialog" onClick={open}>
+    <button
+      ref={opener}
+      className={`${styles.pill ?? ''} ${styles.open ?? ''}`}
+      type="button"
+      aria-haspopup="dialog"
+      aria-label={m.filters_open()}
+      onClick={open}
+    >
       <SlidersIcon />
-      {m.filters_open()}
     </button>
   );
   return (
@@ -94,6 +101,7 @@ export function ListFilterBar({
         />
       ) : variant === 'list' ? (
         <div className={styles.pills} role="group" aria-label={m.filters_label()}>
+          {filters}
           <button
             className={styles.pill}
             type="button"
@@ -123,12 +131,11 @@ export function ListFilterBar({
             {m.filters_to_complete()}
             {toComplete === 0 ? null : <span className={styles.pillCount}>{toComplete}</span>}
           </button>
-          {filters}
         </div>
       ) : (
         <div className={styles.pills}>
-          {lead}
           {filters}
+          {lead}
         </div>
       )}
       <FilterSheet
@@ -159,37 +166,39 @@ interface SummaryProps {
   readonly onClear: () => void;
 }
 
-// Room kept for « +N » at the end of the line, in rem: wider than « +9 » and the gap before it.
-const MORE_ROOM = 2.75;
+// Room kept for « +N » at the end of the pill, its rule included, in rem: as wide as « +12 ».
+const MORE_ROOM = 2.25;
 
-/** The filters set, as small square tags on one line, those beyond the room hidden and counted in « +N », the first one always shown. */
+/** One pill for the filters set, parted by thin rules: as many as the band has room for, the first one always, the others counted in « +N ». */
 function Summary({ lead, view, filter, today, opener, onOpen, onClear }: SummaryProps) {
   const tags = summaryTags(view, filter, today);
   // What the tags say, which a filter or a tag renamed by another phone can change without changing their number.
   const texts = tags.map((tag) => tag.text).join('\n');
+  const room = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLSpanElement>(null);
   const [hidden, setHidden] = useState(0);
-  // Measured against the whole width of the button, which « +N » does not change: tags keep their place on one line, those hidden included.
+  // Measured against what the band leaves the pill, which is itself as wide as the tags it shows.
   useLayoutEffect(() => {
     const button = opener.current;
-    const element = box.current;
-    if (button === null || element === null) {
+    const [space, element] = [room.current, box.current];
+    if (button === null || space === null || element === null) {
       return;
     }
+    const width = (part: Element) => part.getBoundingClientRect().width;
     const count = () => {
-      const ends = [...element.children].map((tag) => (tag as HTMLElement).offsetLeft + (tag as HTMLElement).offsetWidth);
-      const room = button.clientWidth;
-      if (ends.every((end) => end <= room)) {
-        setHidden(0);
-        return;
-      }
+      // What the pill adds around its tags: its icon, its padding.
+      const around = width(button) - width(element);
+      // Every tag shown at its own width, for the time of this read alone.
+      element.dataset.measuring = '';
+      const widths = [...element.querySelectorAll('[data-tag]')].map(width);
+      delete element.dataset.measuring;
       const rem = Number(getComputedStyle(document.documentElement).fontSize.replace('px', ''));
-      const shown = ends.filter((end) => end <= room - MORE_ROOM * rem).length;
-      setHidden(ends.length - Math.max(shown, 1));
+      const gap = Number(getComputedStyle(element).columnGap.replace('px', ''));
+      setHidden(widths.length - fitting(widths, { gap, room: width(space) - around, more: MORE_ROOM * rem }));
     };
     count();
     const observer = new ResizeObserver(count);
-    observer.observe(button);
+    observer.observe(space);
     return () => {
       observer.disconnect();
     };
@@ -197,30 +206,32 @@ function Summary({ lead, view, filter, today, opener, onOpen, onClear }: Summary
   return (
     <div className={styles.summary}>
       {lead}
-      <button
-        ref={opener}
-        className={styles.summaryButton}
-        type="button"
-        aria-haspopup="dialog"
-        aria-label={`${m.filters_edit()} ${tags.map((tag) => tag.text).join(', ')}`}
-        onClick={onOpen}
-      >
-        <span ref={box} className={styles.tags}>
-          {tags.map((tag, index) => (
-            <span
-              key={tag.key}
-              className={`${styles.tag ?? ''} ${tag.strong ? (styles.strong ?? '') : ''} ${tag.deleted ? (styles.deletedTag ?? '') : ''} ${tag.hue === undefined ? '' : `${tagColors} ${styles.typedTag ?? ''}`}`}
-              style={{
-                ...(tag.hue === undefined ? undefined : tagStyle(tag.hue)),
-                ...(index >= tags.length - hidden ? { visibility: 'hidden' } : undefined),
-              }}
-            >
-              {tag.content}
-            </span>
-          ))}
-        </span>
-        {hidden > 0 ? <span className={`${styles.tag ?? ''} ${styles.strong ?? ''}`}>{m.filters_more({ count: String(hidden) })}</span> : null}
-      </button>
+      <div ref={room} className={styles.room}>
+        <button
+          ref={opener}
+          className={styles.summaryButton}
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={`${m.filters_edit()} ${tags.map((tag) => tag.text).join(', ')}`}
+          onClick={onOpen}
+        >
+          <SlidersIcon />
+          <span ref={box} className={styles.tags}>
+            {tags.map((tag, index) => (
+              <span
+                key={tag.key}
+                data-tag=""
+                className={`${styles.tag ?? ''} ${tag.strong ? (styles.strong ?? '') : ''} ${tag.deleted ? (styles.deletedTag ?? '') : ''} ${tag.hue === undefined ? '' : `${tagColors} ${styles.typedTag ?? ''}`}`}
+                style={tag.hue === undefined ? undefined : tagStyle(tag.hue)}
+                hidden={index >= tags.length - hidden}
+              >
+                {tag.content}
+              </span>
+            ))}
+            {hidden > 0 ? <span className={`${styles.tag ?? ''} ${styles.more ?? ''}`}>{m.filters_more({ count: String(hidden) })}</span> : null}
+          </span>
+        </button>
+      </div>
       <button className={styles.clear} type="button" aria-label={m.filters_reset()} onClick={onClear}>
         <CloseIcon />
       </button>

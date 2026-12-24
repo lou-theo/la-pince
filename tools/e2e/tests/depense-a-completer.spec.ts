@@ -46,10 +46,10 @@ test('an expense to complete shows on both phones without changing a balance, th
   await openTab(page, 'Stats');
   await expect(page.getByText('Bar du port')).toHaveCount(0);
   await openTab(page, 'Dépenses');
-  await expect(page.getByRole('link', { name: /^Bar du port.*Je dois\s*compléter$/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Bar du port.*À compléter$/ })).toBeVisible();
 
   // The banner presses both filters, which the statistics follow with nothing to count, until « À compléter » is taken out there.
-  const banner = page.getByRole('button', { name: /^Je dois compléter 1 dépense\s*Bar du port$/ });
+  const banner = page.getByRole('button', { name: 'Je dois compléter 1 dépense' });
   const pill = page.getByRole('button', { name: /^À compléter/ });
   await banner.click();
   await expect(banner).toHaveCount(0);
@@ -57,9 +57,7 @@ test('an expense to complete shows on both phones without changing a balance, th
   await expect(pill).toBeFocused();
   await expect(page.getByRole('heading', { name: 'Je dois compléter · 1' })).toBeVisible();
   await expect(page.getByRole('link', { name: /^Bar du port.*60,00\s€\s·\s8\sdéc\./ })).toBeVisible();
-  await expect(page.getByRole('group', { name: 'Chiffres de la liste' })).toContainText(
-    /Pas encore dans les soldes60,00\s€1 dépenseje dois la compléter/,
-  );
+  await expect(page.getByRole('group', { name: 'Chiffres de la liste' })).toContainText(/^Total · 1 dépense60,00\s€$/);
   await openTab(page, 'Stats');
   await expect(page.getByText(/^Les dépenses à compléter ne comptent pas encore dans les statistiques/)).toBeVisible();
   await page.getByRole('button', { name: 'Retirer « À compléter »' }).click();

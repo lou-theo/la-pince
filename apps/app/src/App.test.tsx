@@ -326,14 +326,15 @@ describe('a group as one of its members', () => {
     return { user, location };
   }
 
-  // The texts of each row, without the avatar, which is not read.
+  const textNodes = (node: Node): Text[] => (node instanceof Text ? [node] : [...node.childNodes].flatMap(textNodes));
+  // The texts of each row, without the avatar and the sign, which are not read.
   const rowsOf = (list: HTMLElement) =>
     within(list)
       .getAllByRole('listitem')
       .map((row) =>
-        [...row.querySelectorAll('span')]
-          .filter((span) => span.childElementCount === 0 && span.closest('[aria-hidden]') === null)
-          .map((span) => span.textContent),
+        textNodes(row)
+          .filter((text) => text.parentElement?.closest('[aria-hidden]') === null)
+          .map((text) => text.data),
       );
   // The initial of each row's avatar, and whether it takes my color.
   const payerAvatarsOf = (list: HTMLElement) =>

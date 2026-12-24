@@ -63,16 +63,16 @@ describe('the reference figures of the demo corpus', () => {
       [14, 6],
     ]);
     expect([all.median, all.mean]).toStrictEqual([3_000, 4_091]);
-    expect(heading({ paidByMe: true }, 'Agathe')).toStrictEqual({ label: "J'ai payé", amount: 294_501, count: 67, detail: 226_425 });
-    expect(heading({ involvesMe: true }, 'Agathe')).toStrictEqual({ label: 'Ma part', amount: 216_491, count: 162, detail: 700_953 });
+    expect(heading({ paidByMe: true }, 'Agathe')).toStrictEqual({ total: 294_501, count: 67, share: 294_501 - 226_425, deletedAside: false });
+    expect(heading({ involvesMe: true }, 'Agathe')).toStrictEqual({ total: 700_953, count: 162, share: 216_491, deletedAside: false });
     // A deleted operation shown beside them: the same figures, named as leaving it out.
     expect(heading({ involvesMe: true, deletedShown: true }, 'Agathe')).toStrictEqual({
-      label: 'Ma part, hors supprimées',
-      amount: 216_491,
+      total: 700_953,
       count: 162,
-      detail: 700_953,
+      share: 216_491,
+      deletedAside: true,
     });
-    expect(heading({ deletedShown: true }, 'Agathe')).toMatchObject({ label: 'Total, hors supprimées', count: 250, amount: 1_022_689 });
+    expect(heading({ deletedShown: true }, 'Agathe')).toStrictEqual({ total: 1_022_689, count: 250, share: 216_491, deletedAside: true });
   });
 
   it('counts the operations a scenario adds in the balances and the block « Par étiquette »', () => {
