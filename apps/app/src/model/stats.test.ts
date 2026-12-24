@@ -309,7 +309,6 @@ describe('the statistics of the demo group', () => {
       ['Octave', 0, 2_594],
       ['Philibert', 0, 1_310],
     ]);
-    expect(forAgathe.involved).toBe(162);
     // Expenses in common, what Agathe paid for each, what each paid for her; Philibert, with nothing in common nor between them, has no row.
     expect(named(forAgathe.partners)).toStrictEqual([
       ['Isidore', 103, 46_611, 25_852],
@@ -331,7 +330,6 @@ describe('the statistics of the demo group', () => {
 
     const forGaspard = blockFigures(operations, gaspard, order);
     expect(forGaspard.members).toStrictEqual(forAgathe.members);
-    expect(forGaspard.involved).toBe(96);
     expect(named(forGaspard.partners).slice(0, 5)).toStrictEqual([
       ['Agathe', 74, 49_058, 71_636],
       ['Isidore', 67, 20_772, 11_200],
@@ -578,7 +576,6 @@ describe('blockFigures', () => {
       { member: bruno, paid: 999, share: 2_150 },
       { member: denis, paid: 300, share: 150 },
     ]);
-    expect(figures.involved).toBe(3);
     // Chloé shares the 100 € with Alice, Bruno the 10 €; the 25 € Alice paid for them without a share counts no expense in common. One each:
     // Chloé first, 60,00 € between them against 29,99 €.
     expect(figures.partners).toStrictEqual([
@@ -606,7 +603,7 @@ describe('blockFigures', () => {
       { member: bruno, paid: 0, share: 150 },
       { member: chloe, paid: 0, share: 0 },
     ]);
-    expect([figures.involved, figures.partners]).toStrictEqual([0, []]);
+    expect(figures.partners).toStrictEqual([]);
     // Bruno pays a cent of a gift Alice pays the rest of, for Chloé, Denis and Eve: Alice's 3,00 € cover Chloé and Denis and all but a cent of Eve,
     // Bruno's cent goes to Eve alone, and neither Chloé nor Denis gets a row of zeros beside him.
     const gift = liveOperations([
@@ -677,7 +674,6 @@ describe('blockFigures', () => {
     const none = blockFigures([], alice, order);
     expect(none).toStrictEqual({
       members: [{ member: alice, paid: 0, share: 0 }],
-      involved: 0,
       partners: [],
       sizes: [0, 0, 0, 0, 0],
       median: 0,
@@ -696,7 +692,6 @@ describe('blockFigures', () => {
 describe('blockFigures of an expense with a discount', () => {
   it('counts a share below zero as a share of the expense, and the discount as what its member advanced for the others', () => {
     const figures = blockFigures(liveOperations([pizzas()]), denis, [alice, bruno, chloe, denis]);
-    expect(figures.involved).toBe(1);
     expect(figures.members.find((row) => row.member === denis)).toStrictEqual({ member: denis, paid: 0, share: -1_000 });
     expect(figures.partners).toStrictEqual([
       { member: bruno, common: 1, paidFor: 500, paidBy: 0 },

@@ -4,7 +4,7 @@ Repères : onglet Stats, `/statistiques`, `src/screens/Statistics.tsx`, `src/mod
 
 ## Filtre et personne regardée
 
-Un écran à blocs (`StatsCard` : titre, légende de ses couleurs), calculés sur les opérations que garde le filtre de la liste, le même objet tenu par `GroupHome` et passé en prop, file d'envoi comprise ; le filtre reste le mien (« Me concerne », moi comme payeur) quelle que soit la personne regardée, qui ne change que la part et le payé affichés.
+Un écran à blocs (`StatsCard` : titre, légende de ses couleurs ; les chiffres clés, eux, à même le fond), calculés sur les opérations que garde le filtre de la liste, le même objet tenu par `GroupHome` et passé en prop, file d'envoi comprise ; le filtre reste le mien (« Me concerne », moi comme payeur) quelle que soit la personne regardée, qui ne change que la part et le payé affichés.
 
 Sous « À compléter », rien de ce que garde le filtre ne compte : l'onglet le dit à la place de ses blocs, avec un bouton qui retire ce filtre seul et rend le focus à celui qui ouvre les filtres.
 
@@ -16,7 +16,7 @@ La personne, tenue par `GroupHome` (gardée d'un onglet à l'autre et en ouvrant
 
 ## Chiffres clés et mois par mois
 
-Chiffres clés : `spendingFigures`, comme l'en-tête de la liste, et le pourcentage de la part en entiers (`sharePercent`, « moins de 1 % » au-dessus de zéro, borné de 0 à 100 quand des remises mettent la part en dessous de zéro ou au-delà du total). Dates dites : sous « 12 mois », « N dépenses sur les 12 derniers mois » ; sinon bornes de la période, une fin après aujourd'hui arrêtée à aujourd'hui ou à la dernière dépense gardée, sinon depuis la première dépense gardée (`statsSpan`).
+Chiffres clés : `spendingFigures`, comme l'en-tête de la liste, et, pour les lecteurs d'écran seulement, le pourcentage de la part en entiers (`sharePercent`, « moins de 1 % » au-dessus de zéro, borné de 0 à 100 quand des remises mettent la part en dessous de zéro ou au-delà du total). Dates dites : sous « 12 mois », « N dépenses sur les 12 derniers mois » ; sinon bornes de la période, une fin après aujourd'hui arrêtée à aujourd'hui ou à la dernière dépense gardée, sinon depuis la première dépense gardée (`statsSpan`).
 
 Sous « 12 mois », les dates couvertes partent de la première dépense gardée quand elle vient après le début des 12 mois, pour qu'un groupe jeune n'ait pas de mois vides devant les siens ; sans fin, comme la période. Sans dépense dans les 12 mois ni autre filtre, l'onglet dit « Aucune dépense sur les 12 derniers mois. ».
 
@@ -70,10 +70,6 @@ Le segment de la bande des tailles touche sa taille au clic, sans bouton ni arr�
 
 Par étiquette : chaque ligne est un bouton nommé par l'étiquette (« archivée » dite), son nombre, son montant et son pourcentage, touchée comme celles des tailles, son lien ouvrant ses étiquettes ; la ligne « N autres étiquettes » ouvre toutes celles qu'elle regroupe.
 
-La tranche de l'anneau touche sa ligne au clic, sans arrêt de tabulation ; touchée, sa bande s'élargit de 6 px, les autres pâlissent.
-
-L'anneau garde la tranche des étiquettes repliées quand la liste est dépliée : une de ses étiquettes touchée dans la liste l'élargit, et la toucher replie la liste en touchant la ligne « N autres étiquettes ».
-
 « Ma part » et « J'ai payé » ouvrent la liste sans étape de lecture : leur intitulé est le lien (concernés, ou payeur, réduits à la personne regardée), étiré sur tout le chiffre par un pseudo-élément posé au-dessus des montants pour qu'ils répondent aussi, un chevron à son bout, le chiffre teinté pendant l'appui ; un chiffre sans dépense garde un intitulé simple.
 
 ## Les soldes dans le temps
@@ -86,7 +82,7 @@ Jours affichés (`balanceAxis`) : jusqu'à aujourd'hui, ou jusqu'à la fin d'une
 
 Jour lu (`shownBalances`) : à partir d'aujourd'hui, le dernier point de l'historique, opérations datées dans le futur comprises, pour égaler l'écran Soldes ; avant aujourd'hui, les soldes à la fin du jour, strictement (`balancesOn`). Le premier jour affiché compte ainsi tout ce qui le précède.
 
-La carte « Les soldes dans le temps » vient juste après « Mois par mois », et aussi sous le message d'un onglet dont les filtres ne gardent aucune dépense, mais pas sous « À compléter ». Sous son titre, « Les filtres ne changent pas les soldes, sauf la période. » dès qu'un filtre autre que la période est posé (`showsBalancesNote` : `isActive` du filtre ramené à « 12 mois », sans le réglage des supprimées).
+La carte « Les soldes dans le temps » vient juste après « Mois par mois », et aussi sous le message d'un onglet dont les filtres ne gardent aucune dépense, mais pas sous « À compléter ». Sous son titre, « Les filtres ne changent pas les soldes, sauf la période. » dès qu'un filtre autre que la période est posé, phrase que la carte des semaines, qui suit, ne redit pas (`showsBalancesNote` : `isActive` du filtre ramené à « 12 mois », sans le réglage des supprimées).
 
 Courbes : un sommet au premier jour, à chaque jour d'opération entre les deux et au dernier jour (`curveDays`), en escalier, le solde changeant le jour de l'opération et tenant jusqu'à la suivante ; dessinées en SVG à la largeur mesurée de la carte quel que soit le nombre de jours, sans défilement, un rond au dernier jour ; la courbe de la personne regardée plus épaisse, par-dessus les autres.
 
@@ -98,21 +94,21 @@ Axe des jours (`curveMarks`), choisi par le nombre de jours affichés quelle que
 
 Un groupe jeune sous « 12 mois » ou « Tout » a donc des lundis plutôt qu'un ou deux mois ; les repères se construisent mois par mois ou année par année, jamais jour par jour, une date saisie des siècles trop tôt ne coûtant qu'un repère par année.
 
-Une ligne de lecture dit le jour lu, « Aujourd'hui : », ou « Au <date> : » pour une période « Dates » finie ; dessous, une pastille par courbe, cerclée de sa couleur (avatar, nom, solde de ce jour par `BalanceAmount` : `+139,23 €` en bleu, `−330,57 €` en rouge, « à jour » en gris à zéro), puis « + Ajouter ».
+Une ligne de lecture dit le jour lu, « Aujourd'hui : », ou « Au <date> : » pour une période « Dates » finie ; sous la courbe, une ligne par courbe, bordée de sa couleur (avatar, nom, solde de ce jour par `BalanceAmount` : `+139,23 €` en bleu, `−330,57 €` en rouge, « à jour » en gris à zéro), une croix retirant une courbe ajoutée, puis « + Ajouter », qui prend alors le focus.
 
-Toucher : une zone `role="slider"` couvre la courbe (`useChartSelection('balances')` du geste commun, `keepTouch`) ; un appui ou un glissé choisit le jour sous le doigt (`dayAt`, au jour entier le plus proche), une souris qui passe sans bouton ne choisit rien, `touch-action: pan-y` laissant le défilement vertical à la page, un appui devenu défilement (`pointercancel`) rendant le jour touché d'avant ; flèches d'un jour, Début et Fin, bornés aux jours affichés ; Échap et un toucher ailleurs relâchent. Jour touché : trait vertical pointillé, rond par courbe, ligne de lecture « Au <date en gras>, le jour touché : », pastilles aux soldes de ce jour, et « Voir ce jour » à droite, absent quand le jour n'a aucune opération.
+Toucher : une zone `role="slider"` couvre la courbe (`useChartSelection('balances')` du geste commun, `keepTouch`) ; un appui ou un glissé choisit le jour sous le doigt (`dayAt`, au jour entier le plus proche), une souris qui passe sans bouton ne choisit rien, `touch-action: pan-y` laissant le défilement vertical à la page, un appui devenu défilement (`pointercancel`) rendant le jour touché d'avant ; flèches d'un jour, Début et Fin, bornés aux jours affichés ; Échap et un toucher ailleurs relâchent. Jour touché : trait vertical pointillé, rond par courbe, ligne de lecture « Au <date en gras>, le jour touché : », lignes aux soldes de ce jour, et « Voir ce jour » à droite, absent quand le jour n'a aucune opération.
 
 Le lien d'un jour passe par `linkFilter(…, 'all')` (section « Toucher les graphiques »).
 
-La ligne de lecture garde la hauteur du lien (1,5 rem), qu'il soit là ou non et avant le premier toucher, et tient sur une ligne à toute largeur (`oneLine`), le texte du jour coupé par des points de suspension plutôt que le lien passé dessous : la courbe ne bouge pas sous le doigt qui glisse sur des jours avec et sans opérations.
+La ligne de lecture garde une même hauteur (2,5 rem), que son lien soit là ou non et avant le premier toucher, et tient sur une ligne à toute largeur (`.touchedReading`), le texte du jour coupé par des points de suspension plutôt que le lien passé dessous : la courbe ne bouge pas sous le doigt qui glisse sur des jours avec et sans opérations.
 
-Lecteurs d'écran : le SVG est caché ; chaque pastille dit le sens en mots (`balanceWords`, « Moi, doit, 330,57 € », comme l'écran Soldes), dans une zone `aria-live` avec la ligne de lecture ; la zone du toucher, curseur, dit le jour lu (`aria-valuetext`) ; un tableau masqué (`StatsTable`) donne une ligne par sommet et une colonne par courbe, montant signé au centime, celui que relit le test de bout en bout.
+Lecteurs d'écran : le SVG est caché ; chaque ligne dit le sens en mots (`balanceWords`, « Moi, doit, 330,57 € », comme l'écran Soldes), dans une zone `aria-live` à part de celle de la ligne de lecture ; la zone du toucher, curseur, dit le jour lu (`aria-valuetext`) ; un tableau masqué (`StatsTable`) donne une ligne par sommet et une colonne par courbe, montant signé au centime, celui que relit le test de bout en bout.
 
 ## Les soldes, semaine par semaine
 
 Repères : `src/screens/BalanceWeeks.tsx`, `src/model/balanceWeeks.ts`, décision [Statistiques](../decisions/statistiques.md), points 10 et 17.
 
-La carte suit « Les soldes dans le temps », sous les mêmes conditions (onglet sans dépense, mais pas « À compléter »), avec le même historique, les mêmes jours affichés (`balanceAxis`) et la même phrase sur les filtres.
+La carte suit « Les soldes dans le temps », sous les mêmes conditions (onglet sans dépense, mais pas « À compléter »), avec le même historique, et les mêmes jours affichés (`balanceAxis`).
 
 Semaines (`balanceWeeks`) : du lundi au dimanche, en UTC, toute semaine qui a un jour dans l'axe, la première et la dernière coupées aux jours de l'axe ; une case vaut le solde à la fin de son dernier jour affiché (`shownBalances`), soit le dimanche, ou aujourd'hui pour la semaine en cours, opérations datées dans le futur comprises, ou la fin d'une période « Dates » passée.
 
@@ -140,7 +136,7 @@ Trois blocs ensuite (`src/screens/StatsBlocks.tsx`), calculés en une passe par 
 
 « Avec qui je partage le plus », pour la personne regardée P et chaque autre membre X, les dépenses en commun (P et X y ont tous deux une part non nulle), ce que P a payé pour X et ce que X a payé pour P.
 
-« La taille des dépenses », leur nombre par tranche du total en centimes, borne basse incluse (moins de 10 €, 10 à 25, 25 à 50, 50 à 100, 100 € et plus), la dépense du milieu (moyenne des deux du milieu pour un nombre pair) et la moyenne, au demi-centime supérieur, pourcentages des tranches aux plus forts restes pour faire 100 (`countPercents`).
+« La taille des dépenses », leur nombre par tranche du total en centimes, borne basse incluse (moins de 10 €, 10 à 25, 25 à 50, 50 à 100, 100 € et plus), la dépense du milieu (moyenne des deux du milieu pour un nombre pair) et la moyenne, au demi-centime supérieur, pourcentages des tranches aux plus forts restes pour faire 100 (`countPercents`), dits aux lecteurs d'écran seulement.
 
 Ce qu'un membre a payé pour un autre se lit dépense par dépense (`advances`) : chaque membre qui a payé plus que sa part (prêteur) a avancé la différence à ceux qui ont payé moins que la leur (débiteurs) ; prêteur après prêteur, chacun répartit ce qu'il a avancé au prorata de ce qui manque encore à chaque débiteur, au centime par les plus forts restes, l'égalité tournant d'un débiteur au suivant à chaque prêteur, le dernier soldant ce qui reste ; avec un seul payeur, c'est la part de chaque autre membre.
 
@@ -166,17 +162,17 @@ Lignes par montant, puis nombre de dépenses, puis nom ; « Sans <type> » en de
 
 Pourcentages par `countPercents` sur les montants de toutes les lignes, une fois : une étiquette garde le sien pliée, dépliée et dans le tableau masqué, la ligne « N autres étiquettes » prenant la somme de ceux qu'elle regroupe.
 
-Le bloc est caché quand aucune dépense gardée ne porte d'étiquette ; il montre le type choisi tant que le groupe l'a, sinon le premier type, dans l'ordre du groupe, qui a une dépense étiquetée dans le filtre ; un type choisi sans étiquette dans le filtre montre un anneau tout « Sans <type> ».
+Le bloc est caché quand aucune dépense gardée ne porte d'étiquette ; il montre le type choisi tant que le groupe l'a, sinon le premier type, dans l'ordre du groupe, qui a une dépense étiquetée dans le filtre ; un type choisi sans étiquette dans le filtre montre un bloc tout « Sans <type> ».
 
 Le type choisi est tenu par `GroupHome` comme la personne regardée : gardé d'un onglet à l'autre, oublié avec un autre groupe ou à la réouverture de l'app.
 
 Changer de type ne remonte pas le bloc, pour que la puce garde le focus que la feuille lui rend en se fermant ; le dépliage vaut pour un type, un autre type s'affichant plié.
 
-Les six premières étiquettes ont chacune leur tranche et leur ligne ; les suivantes forment une tranche et une ligne « N autres étiquettes », que « Voir les N étiquettes » déplie sur place en une ligne chacune, la tranche restant entière ; le tableau masqué donne toujours chaque ligne au centime, archivées dites.
+Les six premières étiquettes ont chacune leur ligne ; les suivantes forment une ligne « N autres étiquettes », que « Voir les N étiquettes » déplie sur place en une ligne chacune ; le tableau masqué donne toujours chaque ligne au centime, archivées dites.
 
-L'anneau, en SVG, trace chaque tranche comme un tiret d'un même cercle, ce qui fait d'une tranche seule un cercle entier ; 1,5 px entre deux tranches, 2 px au moins pour une tranche minuscule, les montants restant exacts dans la liste ; le total et le nombre de dépenses en son milieu ; caché aux lecteurs d'écran, qui lisent le tableau.
+Le total et le nombre de dépenses en tête ; chaque ligne porte le nom, l'icône d'archive d'une archivée, le montant et le pourcentage, au-dessus de sa barre en CSS : la plus longue barre affichée remplit la ligne, 2 px au moins au-dessus de zéro, aucune à zéro ni en dessous ; cachée aux lecteurs d'écran, qui lisent le tableau.
 
-Le type se choisit par une puce à son nom, aux couleurs d'une étiquette choisie par l'app, en bout de titre du bloc (`action` de `StatsCard`), qui ouvre la feuille « Répartir par » : une ligne par type, son point, le nombre de ses étiquettes présentes dans l'anneau sous le filtre (« Aucune dans ces filtres » à zéro), la coche du type affiché.
+Le type se choisit par une puce à son nom, aux couleurs d'une étiquette choisie par l'app, en bout de titre du bloc (`action` de `StatsCard`), qui ouvre la feuille « Répartir par » : une ligne par type, son point, le nombre de ses étiquettes présentes sous le filtre (« Aucune dans ces filtres » à zéro), la coche du type affiché.
 
 Nuances (`tagShades`) : la couleur forte du type mélangée à la surface de la carte par huitièmes, de 0 à 6, dans chaque thème, posées sur l'élément (`--shade-light`, `--shade-dark`) ; une nuance par étiquette des six premières, la septième, la plus claire, à « N autres étiquettes », « Sans <type> » prenant `--chart-rest`.
 
@@ -190,7 +186,7 @@ Courbe de la personne regardée et ligne du zéro en `--color-text`, soldes en `
 
 Cases des soldes semaine par semaine : `--balance-heat-zero`, puis `--balance-heat-owes-1` à `-5` et `--balance-heat-ahead-1` à `-5`, du plus proche de zéro au plus loin ; en clair, plus foncées en s'éloignant de zéro ; en sombre, plus claires, le gris de zéro se fondant dans la carte, chaque bras passé au validateur des rampes ordonnées (une teinte, clarté monotone, écart d'au moins 0,06 entre voisines, premier pas à 2:1 de la carte).
 
-Courbes ajoutées : `--chart-member-1` à `--chart-member-4` (vert d'eau, violet, ambre, framboise), distinctes deux à deux y compris pour un daltonien, une variante sombre plus claire passée au validateur de palette sur la surface sombre ; l'ambre, sous 3:1 sur blanc, est toujours nommé par sa pastille et le tableau masqué.
+Courbes ajoutées : `--chart-member-1` à `--chart-member-4` (vert d'eau, violet, ambre, framboise), distinctes deux à deux y compris pour un daltonien, une variante sombre plus claire passée au validateur de palette sur la surface sombre ; l'ambre, sous 3:1 sur blanc, est toujours nommé par sa ligne et le tableau masqué.
 
 ## Tests
 
@@ -206,7 +202,7 @@ Graphiques touchés : un mois lu au centime contre la référence, puis son lien
 
 Liens cumulés : « J'ai payé », puis la ligne du premier partenaire, puis « 25 à 50 € », chacun ajouté aux filtres du précédent, l'en-tête de la liste ouverte égal à la référence (`involved`, `minTotal` et `maxTotal` de `ReferenceFilter`).
 
-Soldes dans le temps (`tools/e2e/tests/soldes-dans-le-temps.spec.ts`, `balanceOn` de la référence) : le tableau de la courbe d'Agathe égal à la référence à chaque sommet, sous « 12 mois » et « 30 jours », son dernier sommet et sa pastille égaux à l'écran Soldes ; le 27/06 touché au clavier, Gaspard ajouté, pastilles égales à la référence au centime (−330,57 € et +284,96 €), puis « Voir ce jour » et l'en-tête de la liste ouverte égal à la référence ; la courbe à la même place, depuis le haut de la carte, sur un téléphone de 360 px, avant le premier toucher et sur des jours avec et sans lien ; une dépense datée en 2027, déposée par l'API, comptée aujourd'hui et pas au jour d'opération d'avant.
+Soldes dans le temps (`tools/e2e/tests/soldes-dans-le-temps.spec.ts`, `balanceOn` de la référence) : le tableau de la courbe d'Agathe égal à la référence à chaque sommet, sous « 12 mois » et « 30 jours », son dernier sommet et sa ligne égaux à l'écran Soldes ; le 27/06 touché au clavier, Gaspard ajouté, lignes égales à la référence au centime (−330,57 € et +284,96 €), puis « Voir ce jour » et l'en-tête de la liste ouverte égal à la référence ; la courbe à la même place, depuis le haut de la carte, sur un téléphone de 360 px, avant le premier toucher et sur des jours avec et sans lien ; une dépense datée en 2027, déposée par l'API, comptée aujourd'hui et pas au jour d'opération d'avant.
 
 Soldes semaine par semaine (`tools/e2e/tests/soldes-semaine-par-semaine.spec.ts`) : sous « 12 mois », les cinq lignes et le tableau des 53 semaines pour les 14 membres égaux à la référence (`balanceOn`, `balanceOf` pour la semaine en cours), les montants de la dernière semaine égaux à l'écran Soldes ; le curseur sur la semaine du 22 au 28 juin et ses cinq soldes, puis son lien, l'en-tête de la liste ouverte égal à la référence ; sous « 30 jours », ses cinq lignes et ses semaines.
 

@@ -4,7 +4,6 @@ import { m } from '../i18n/paraglide/messages.js';
 import sheet from '../styles/sheet.module.css';
 import { CloseIcon } from './FormFrame.tsx';
 import styles from './InviteSheet.module.css';
-import meStyles from './Me.module.css';
 import { ShareIcon, ShareOutcome, useShareLink } from './ShareLink.tsx';
 import { useBackdropClose } from './useBackdropClose.ts';
 
@@ -45,8 +44,7 @@ export function InviteSheet({
             <CloseIcon />
           </button>
         </div>
-        <p className={styles.text}>{m.invite_explanation()}</p>
-        <button className={`${meStyles.submit ?? ''} ${styles.share ?? ''}`} type="button" onClick={() => void sharing.share()}>
+        <button className={styles.share} type="button" onClick={() => void sharing.share()}>
           <ShareIcon />
           {m.invite_share()}
         </button>

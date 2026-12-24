@@ -116,7 +116,7 @@ Repères : `GroupEmojiLine` dans `apps/app/src/screens/Me.tsx`, `apps/app/src/sc
 
 La ligne « Emoji du groupe · N » de l'onglet Le groupe, N le nombre d'emoji vivants, montre les quatre premières images dans l'ordre des noms et ouvre l'écran `/moi/groupe/emoji` ; ligne et routes n'existent que sur une instance qui garde des images (`photos` de la réponse du groupe).
 
-L'écran liste les emoji vivants dans l'ordre de leur nom, sans casse ni accents (`aliveByName`), chacun sur une ligne qui ouvre l'emoji, avec son image, son nom entier et son usage : « pas encore utilisé », « 1 dépense », « N dépenses », complété de « icône du groupe » quand il l'est (`describeUse`).
+L'écran liste les emoji vivants dans l'ordre de leur nom, sans casse ni accents (`aliveByName`), chacun sur une ligne qui ouvre l'emoji, avec son image, son nom entier et son usage : « 1 dépense », « N dépenses », rien quand il n'a pas servi, complété de « icône du groupe » quand il l'est (`describeUse`).
 
 L'usage compte les dépenses qui affichent l'emoji (`emojiUses`, par `shownEmoji`) : celles qui désignent un emoji supprimé comptent pour son remplaçant, les dépenses en attente d'envoi ou à compléter comptent, les remboursements et les revenus jamais ; le calcul est gardé par tableau d'opérations, de liste des emoji et d'icône.
 
@@ -146,7 +146,7 @@ Les tests de bout en bout (`tools/e2e/tests/emoji-du-groupe.spec.ts`) importent 
 
 ### Emoji ouvert
 
-Une ligne de la liste ouvre `/moi/groupe/emoji/:id` (`GroupEmojiDetail`), sous la même barre d'écran que la liste, sans barre d'onglets, son retour menant à la liste : l'image à 72 px, le nom renommé par le crayon (`RenameField`, le message « Déjà pris par « X » » donné par l'écran), l'usage (« Pas encore utilisé », « Utilisé par N dépenses », « et comme icône du groupe », `describeOpenUse`), les mots-clés, l'image à ses tailles réelles, puis « Remplacer l'image » et « Supprimer l'emoji ».
+Une ligne de la liste ouvre `/moi/groupe/emoji/:id` (`GroupEmojiDetail`), sous la même barre d'écran que la liste, sans barre d'onglets, son retour menant à la liste : le nom dans le bandeau, renommé par le crayon (`BandRename`, le message « Déjà pris par « X » » donné par l'écran), l'image à 72 px et, à côté, l'usage (« Pas encore utilisé », « Utilisé par N dépenses », « et comme icône du groupe », `describeOpenUse`), les mots-clés, puis « Remplacer l'image », qui montre l'image choisie à ses tailles réelles, et « Supprimer l'emoji ».
 
 Chaque mot-clé ajouté ou retiré part aussitôt (`SavedKeywords`, que la fiche d'une étiquette reprend), la liste entière (`PATCH`), une requête à la fois : un changement fait pendant un envoi attend sa fin, seul le dernier partant ; la liste est dite occupée (`aria-busy`) jusqu'à la réponse, et un échec remet les mots-clés du groupe et dit pourquoi.
 

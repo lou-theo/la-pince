@@ -134,18 +134,6 @@ export function Partners({ view, person, figures }: BlockProps): ReactNode {
       </StatsCard>
     );
   }
-  const count = String(figures.involved);
-  // None when the person shown only paid for others, without a share of their own.
-  const note =
-    figures.involved === 0
-      ? undefined
-      : figures.involved === 1
-        ? isMe
-          ? m.stats_partners_note_mine_one()
-          : m.stats_partners_note_other_one()
-        : isMe
-          ? m.stats_partners_note_mine({ count })
-          : m.stats_partners_note_other({ count });
   const paidFor = isMe ? m.stats_partners_paid_for_mine() : m.stats_partners_paid_for_other({ name });
   const paidBy = isMe ? m.stats_partners_paid_by_mine() : m.stats_partners_paid_by_other({ name });
   const scale = Math.max(...figures.partners.map((row) => Math.max(row.paidFor, row.paidBy)));
@@ -157,7 +145,6 @@ export function Partners({ view, person, figures }: BlockProps): ReactNode {
   return (
     <StatsCard
       title={title}
-      note={note}
       legend={[
         { color: 'paid', label: paidFor },
         { color: 'share', label: paidBy },
@@ -267,7 +254,6 @@ export function ExpenseSizes({ figures }: { readonly figures: BlockFigures }): R
                 <span className={`${styles.swatch ?? ''} ${styles[`size${String(index)}`] ?? ''}`} aria-hidden="true" />
                 <span className={styles.size}>{label}</span>
                 <span className={styles.sizeCount}>{expenses(count)}</span>
-                <span className={styles.percent}>{percent}</span>
               </button>
               {on ? (
                 <span className={styles.inRow}>

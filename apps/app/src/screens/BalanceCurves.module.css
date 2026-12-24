@@ -1,23 +1,51 @@
-/* The day the pills read, under the title, until a day is touched: as high as the reading of the day touched, which replaces it. */
+/* The day the lines read, over the chart; as high at rest, touched, with its link and without: a finger sliding over the days must not move it. */
 .reading {
   display: flex;
   align-items: center;
-  min-height: 1.5rem;
-  margin: 4px 0 0;
+  min-height: 2.5rem;
+  margin: 2px 0 0;
   color: var(--color-muted);
   font-size: 0.75rem;
 }
 
-.pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0.625rem 0 0;
+/* A day touched, kept on one line whatever the width, its text giving way to the link. */
+.touchedReading {
+  composes: reading;
+
+  gap: var(--space-2);
+  color: var(--color-text);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.touchedReading > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dayLink {
+  composes: raised from '../styles/shapes.module.css';
+
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 2.25rem;
+  margin-left: auto;
+  padding: 0 0.375rem 0 var(--space-3);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.lines {
+  margin: 0.75rem 0 0;
   padding: 0;
   list-style: none;
 }
 
-/* The color of a curve, its dots and its pill: the text's for the person shown, then one per place among the curves added. */
+/* The color of a curve, its dots and its line: the text's for the person shown, then one per place among the curves added. */
 .person {
   --curve: var(--color-text);
 }
@@ -38,29 +66,54 @@
   --curve: var(--chart-member-4);
 }
 
-/* A member's balance on the day read: their face, their name and the amount, framed in the color of their curve. */
-.pill {
-  --avatar-size: 1.5rem;
+/* A member's balance on the day read: the color of their curve down its edge, their face, their name, the amount at its end. */
+.line {
+  --avatar-size: 1.75rem;
 
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 2rem;
-  padding: 0 10px 0 3px;
-  border: 2px solid var(--curve);
-  border-radius: 999px;
-  font-size: 0.8125rem;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  padding-left: 0.625rem;
+  box-shadow: inset 4px 0 0 var(--curve);
+  font-size: 0.9375rem;
   font-weight: 600;
 }
 
-/* « + Ajouter », beside the pills: a curve to come. */
-.add {
-  composes: raised from '../styles/shapes.module.css';
+.line + .line {
+  border-top: 1px solid var(--color-border);
+}
 
-  height: 2rem;
-  padding: 0 10px;
-  font-size: 0.8125rem;
-  font-weight: 600;
+.name {
+  flex: 1;
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The person shown has no cross: their amount stays in line with those of the curves added. */
+.lines:has(.remove) .person {
+  padding-right: 3.125rem;
+}
+
+.remove {
+  composes: raisedIcon from '../styles/shapes.module.css';
+}
+
+.remove svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* « + Ajouter », under the lines: a curve to come. */
+.add {
+  composes: secondary from '../styles/shapes.module.css';
+
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0.75rem 0 3px;
+  font-size: 0.9375rem;
 }
 
 .add::before {
@@ -72,7 +125,7 @@
 }
 
 .done {
-  composes: sheetDone from './OperationForm.module.css';
+  composes: bandAction from '../styles/shapes.module.css';
 }
 
 .max {

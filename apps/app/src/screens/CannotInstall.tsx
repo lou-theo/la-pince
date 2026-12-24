@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react';
 import { m } from '../i18n/paraglide/messages.js';
 import { chromeIntentUrl } from '../model/install.ts';
 import styles from './Install.module.css';
+import layout from './Layout.module.css';
 
 type Copy = 'copied' | 'failed';
 
@@ -26,15 +27,16 @@ export function CannotInstall({ maybeInstalled, onShortcut }: { readonly maybeIn
 
   return (
     <div className={styles.cannot}>
-      <div className={styles.hero} aria-hidden="true">
-        <span className={styles.halo} />
-        <span className={styles.hop}>
-          <img className={styles.bob} src="/logo.svg" alt="" />
-        </span>
+      <div className={styles.cannotWord}>
+        <div className={styles.hero} aria-hidden="true">
+          <span className={styles.hop}>
+            <img className={styles.bob} src="/logo.svg" alt="" />
+          </span>
+        </div>
+        <h3 className={styles.cannotTitle}>{m.install_cannot_title()}</h3>
+        <p className={layout.visuallyHidden}>{m.install_cannot_recommend()}</p>
+        {maybeInstalled ? <p className={styles.muted}>{m.install_menu_already()}</p> : null}
       </div>
-      <h3 className={styles.cannotTitle}>{m.install_cannot_title()}</h3>
-      <p className={styles.offerText}>{m.install_cannot_recommend()}</p>
-      {maybeInstalled ? <p className={`${styles.muted ?? ''} ${styles.shortcutNote ?? ''}`}>{m.install_menu_already()}</p> : null}
       <a className={`${styles.primary ?? ''} ${styles.start ?? ''}`} href={chromeIntentUrl(page)}>
         {m.install_cannot_open_chrome()}
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -47,7 +49,7 @@ export function CannotInstall({ maybeInstalled, onShortcut }: { readonly maybeIn
           {copy === 'copied' ? m.install_cannot_copied() : copy === 'failed' ? m.install_cannot_copy_failed() : m.install_cannot_copy()}
         </button>
       </div>
-      <button className={`${styles.secondary ?? ''} ${styles.shortcut ?? ''}`} type="button" onClick={onShortcut}>
+      <button className={styles.secondary} type="button" onClick={onShortcut}>
         {m.install_cannot_shortcut()}
       </button>
       <p className={`${styles.muted ?? ''} ${styles.shortcutNote ?? ''}`}>{m.install_cannot_shortcut_note()}</p>

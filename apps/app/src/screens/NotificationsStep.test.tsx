@@ -146,7 +146,6 @@ describe('« Recevoir les notifications ? » at an arrival', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Week-end' })).toBeDefined();
     expect(screen.getByText('Étape 3 sur 3')).toBeDefined();
     expect(screen.getByText("Quand quelqu'un ajoute, modifie ou supprime une dépense qui me concerne dans ce groupe.")).toBeDefined();
-    expect(screen.getByText("Tu pourras changer d'avis dans Moi.")).toBeDefined();
     // Nothing asked of the browser before the touch.
     expect(state.asked).toBe(0);
 

@@ -208,17 +208,6 @@ describe('offer to install the app', () => {
     expect(screen.getByRole('heading', { name: 'Touche « Installer » ci-dessous' })).toBeDefined();
   });
 
-  it('says where to find it again in a group, not on the screen without one', () => {
-    const hint = 'Je le retrouverai sur ma page.';
-    render(<InstallOffer title="Week-end" platform={browser().platform} />);
-    expect(screen.getByText(hint)).toBeDefined();
-    cleanup();
-    localStorage.clear();
-    render(<InstallOffer platform={browser().platform} />);
-    expect(screen.getByRole('dialog', { name: offerTitle })).toBeDefined();
-    expect(screen.queryByText(hint)).toBeNull();
-  });
-
   it('remembers « Plus tard »', async () => {
     const user = userEvent.setup();
     render(<InstallOffer platform={browser().platform} />);
@@ -329,7 +318,7 @@ describe('guides of the iPhone', () => {
     expect(screen.getByText("Que l'adresse soit en haut ou en bas, Partager est dans la barre du bas.")).toBeDefined();
     await walk(user, [
       ["Touche l'icône Partager, en bas de l'écran", 'Week-end'],
-      ["Fais défiler jusqu'à « Sur l'écran d'accueil »", "Sur l'écran d'accueil"],
+      ["Fais défiler jusqu'à «\u00a0Sur l'écran d'accueil »", "Sur l'écran d'accueil"],
       ["Touche « Sur l'écran d'accueil »"],
       // No switch to open as a web app before iOS 26.
       ['Touche « Ajouter » en haut à droite', 'Ajouter', 'Ouvrir comme app web'],
@@ -339,25 +328,24 @@ describe('guides of the iPhone', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('asks Safari 26 which bar it shows, the compact one first, and walks either', async () => {
+  it('asks Safari 26 which bar it shows, and walks the one touched', async () => {
     const user = userEvent.setup();
     render(<InstallOffer title="Week-end" platform={browser({ userAgent: safari26, prompt: 'absent' }).platform} />);
     await user.click(screen.getByRole('button', { name: "C'est parti" }));
     expect(screen.getByRole('heading', { level: 3 }).textContent).toBe("Qu'est-ce que tu vois en bas de ton écran ?");
-    const compact = screen.getByRole('button', { name: 'Une barre avec «\u00a0…\u00a0»' });
-    const bar = screen.getByRole('button', { name: 'Une barre avec Partager' });
-    expect(compact.getAttribute('aria-pressed')).toBe('true');
-    expect(bar.getAttribute('aria-pressed')).toBe('false');
     expect(step(1, 7)).toBeDefined();
-    await user.click(screen.getByRole('button', { name: 'Suivant' }));
+    // Touching a picture is the way on.
+    expect(screen.queryByRole('button', { name: 'Suivant' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Une barre avec «\u00a0…\u00a0»' }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: "Installer l'app" }));
     await walk(
       user,
       [
         ['Touche «\u00a0…\u00a0» en bas à droite', 'Partager'],
         ['Touche « Partager »'],
-        ["Fais défiler jusqu'à « Sur l'écran d'accueil »"],
+        ["Fais défiler jusqu'à «\u00a0Sur l'écran d'accueil »"],
         ["Touche « Sur l'écran d'accueil »"],
-        ['Laisse « Ouvrir comme app web » activé, puis touche « Ajouter »', 'Ouvrir comme app web'],
+        ['Laisse « Ouvrir comme app web\u00a0» activé, puis touche « Ajouter »', 'Ouvrir comme app web'],
         [open],
       ],
       2,
@@ -367,18 +355,16 @@ describe('guides of the iPhone', () => {
     for (let back = 0; back < 6; back += 1) {
       await user.click(screen.getByRole('button', { name: 'Précédent' }));
     }
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: "Installer l'app" }));
     await user.click(screen.getByRole('button', { name: 'Une barre avec Partager' }));
-    expect(screen.getByRole('button', { name: 'Une barre avec Partager' }).getAttribute('aria-pressed')).toBe('true');
-    expect(step(1, 6)).toBeDefined();
-    await user.click(screen.getByRole('button', { name: 'Suivant' }));
     await walk(
       user,
       [
         // Share in the bar: no menu of « … ».
         ["Touche l'icône Partager, en bas de l'écran", undefined, 'Partager'],
-        ["Fais défiler jusqu'à « Sur l'écran d'accueil »"],
+        ["Fais défiler jusqu'à «\u00a0Sur l'écran d'accueil »"],
         ["Touche « Sur l'écran d'accueil »"],
-        ['Laisse « Ouvrir comme app web » activé, puis touche « Ajouter »'],
+        ['Laisse « Ouvrir comme app web\u00a0» activé, puis touche « Ajouter »'],
         [open],
       ],
       2,
@@ -392,7 +378,7 @@ describe('guides of the iPhone', () => {
       await user.click(screen.getByRole('button', { name: "C'est parti" }));
       await walk(user, [
         ["Touche l'icône Partager, à droite de l'adresse"],
-        ["Fais défiler jusqu'à « Ajouter à l'écran d'accueil »", "Ajouter à l'écran d'accueil"],
+        ["Fais défiler jusqu'à «\u00a0Ajouter à l'écran d'accueil »", "Ajouter à l'écran d'accueil"],
         ["Touche « Ajouter à l'écran d'accueil »"],
         ['Touche « Ajouter » en haut à droite'],
         [open],

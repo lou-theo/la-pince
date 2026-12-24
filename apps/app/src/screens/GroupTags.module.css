@@ -9,10 +9,9 @@
   gap: var(--space-2);
 }
 
-/* A type: a card edged with its strong color. */
+/* A type: a card, its name in its strong color. */
 .type {
   overflow: hidden;
-  border-left: 4px solid var(--tag-strong);
   border-radius: var(--radius);
   background: var(--color-surface);
 }
@@ -96,28 +95,22 @@
   list-style: none;
 }
 
-/* A tag: its whole name, how it is used, and the arrow to its screen. */
+/* A tag: its whole name, how it is used at the end, and the arrow to its screen. */
 .line {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 3.5rem;
+  min-height: 3.25rem;
   padding: var(--space-2) var(--space-2) var(--space-2) 0.875rem;
   border-top: 1px solid var(--color-border);
   color: var(--color-text);
   text-decoration: none;
 }
 
-.lineText {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
 /* Never cut: the names of a type tell its tags apart. */
 .name {
+  flex: 1;
+  min-width: 0;
   overflow-wrap: anywhere;
   font-size: 1rem;
 }
@@ -125,6 +118,7 @@
 .use {
   color: var(--color-muted);
   font-size: 0.8125rem;
+  text-align: right;
 }
 
 /* « Ajouter une étiquette », a line of the accent. */
@@ -140,7 +134,6 @@
   background: none;
   color: var(--color-accent);
   font: inherit;
-  font-size: 0.9375rem;
   font-weight: 600;
   text-align: left;
   cursor: pointer;
@@ -230,6 +223,17 @@
   cursor: pointer;
 }
 
+/* The archive of « Archiver l'étiquette », as large as the icon of a line. */
+.archiveAction {
+  stroke-width: 2;
+}
+
+/* The type of a tag opened, in its strong color, then how it is used. */
+.meta {
+  margin: 0;
+  color: var(--color-muted);
+}
+
 .archivedIcon {
   display: block;
   flex: none;
@@ -242,7 +246,6 @@
   flex: 1;
 }
 
-/* The type of a tag opened, under its name, in its strong color. */
 .typeLabel {
   color: var(--tag-strong);
   font-weight: 600;

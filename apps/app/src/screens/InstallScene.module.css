@@ -1,21 +1,24 @@
-/* The card of the scene, which takes the room the column it sits in leaves, the drawing scaled to it. */
+/* The scene takes the room its step leaves, the drawing scaled to it, above the instruction that comes first for a screen reader. */
 .card {
   display: flex;
   flex: 1 1 auto;
+  order: -1;
   align-items: center;
   justify-content: center;
   min-height: 0;
-  max-height: 26rem;
-  border-radius: 1.125rem;
-  background: var(--color-mine);
-  overflow: hidden;
 }
 
 .scene {
   display: block;
   width: 100%;
+  height: 100%;
   max-width: 22.375rem;
   max-height: 26rem;
+}
+
+/* As the logo of the band (`Layout.module.css`): the black phone and La Pince would vanish on the dark guide. */
+:global(:root[data-theme='dark']) .scene {
+  filter: drop-shadow(0 0 0.5px #f6f1e9) drop-shadow(0 0 0.5px #f6f1e9);
 }
 
 /* One gesture every 3.4 s: La Pince comes in claw first, taps, and what the tap opens appears. Times are shared, so that each part lands on the
@@ -341,71 +344,35 @@
   }
 }
 
-/* The choice of Safari's bar: two pictures of the bottom of the screen side by side, the one chosen outlined and checked. */
+/* The choice of Safari's bar: two pictures of the bottom of the screen side by side. */
 .choice {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-height: 0;
-  max-height: 26rem;
-  padding: var(--space-4) 0.875rem;
-  border-radius: 1.125rem;
-  background: var(--color-mine);
-}
-
-.choiceLabel {
-  color: var(--color-muted);
-  font-size: 0.8125rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.choiceOptions {
   display: grid;
-  flex: 1 1 auto;
+  flex: 0 1 23.5rem;
   min-height: 0;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--space-3);
 }
 
 .option {
   composes: secondary from '../styles/shapes.module.css';
 
-  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   min-height: 0;
-  padding: var(--space-2);
-  font-size: 0.9375rem;
-  line-height: 1.25;
+  padding: 0.625rem;
+  font-size: 1rem;
+  line-height: 1.3;
   text-align: left;
 }
 
-.option[aria-pressed='true'] {
-  --edge: var(--color-accent);
-
-  border-color: var(--color-accent);
-}
-
-.option svg:first-child {
+/* The page's color of the drawing around it (`THEME_COLORS.light`), the same in both themes as the phones of the guide. */
+.option svg {
   flex: 1 1 auto;
+  width: 100%;
   min-height: 0;
   border: 1px solid #e6ddd0;
   border-radius: 0.625rem;
   background: #f6f1e9;
-}
-
-.check {
-  position: absolute;
-  top: -0.5rem;
-  right: -0.5rem;
-  width: 1.625rem;
-  height: 1.625rem;
-  color: var(--color-accent-text);
-}
-
-.check circle {
-  fill: var(--color-accent);
 }

@@ -1,5 +1,5 @@
 import { type Emoji, emojiKey, type GroupEmoji, MAX_EMOJI_NAME_LENGTH } from '@la-pince/core';
-import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 
 import { emojiErrorMessage } from '../i18n/errors.ts';
@@ -8,6 +8,7 @@ import { type EmojiUse, emojiUseOf, emojiUses, nameTakenBy } from '../model/grou
 import { EMOJI_KEYWORDS } from '../model/keywords.ts';
 import type { EmojiError } from '../sync/client.ts';
 import { holdUpdate, useHoldUpdate } from '../update/appUpdate.ts';
+import { BandRename } from './BandRename.tsx';
 import { EditOffline } from './EditOffline.tsx';
 import { EmojiGlyph } from './EmojiGlyph.tsx';
 import styles from './GroupEmoji.module.css';
@@ -16,10 +17,8 @@ import { OpaqueWarning, Previews } from './GroupEmojiImport.tsx';
 import { SavedKeywords } from './KeywordTags.tsx';
 import layout from './Layout.module.css';
 import { BackBar } from './Layout.tsx';
-import me from './Me.module.css';
 import { type ReducedEmoji, reduceEmoji } from './reduceEmoji.ts';
 import type { ReduceError } from './reducePhoto.ts';
-import { RenameField } from './RenameField.tsx';
 import { useMounted } from './useMounted.ts';
 import type { EmojiResult, GroupView } from './view.ts';
 
@@ -37,8 +36,8 @@ function describeOpenUse({ expenses, icon }: EmojiUse): string {
 }
 
 /**
- * An emoji of the group opened from its line (decision `docs/decisions/emoji.md`, points 10, 11 and 20): its image, its name renamed by the pencil,
- * how it is used, its keywords as tags, each change saved at once, its image at its real sizes, then « Remplacer l'image » and « Supprimer l'emoji ».
+ * An emoji of the group opened from its line (decision `docs/decisions/emoji.md`, points 10, 11 and 20): its image and how it is used, its name
+ * renamed by the pencil of the band, its keywords as tags, each change saved at once, then « Remplacer l'image » and « Supprimer l'emoji ».
  * An emoji deleted, from this phone with another replacement than the one asked or from another one while it is open, says so and which emoji its
  * expenses now show; deleted from here as asked, the screen goes back to the list.
  */
@@ -85,31 +84,28 @@ function OpenEmoji({
   const use = emojiUseOf(emojiUses(view.alive, view.groupEmoji, view.icon), emoji.id);
   return (
     <>
-      <BackBar href={LIST} label={m.emoji_open_back()} title={emoji.name} />
+      <BackBar href={LIST} label={m.emoji_open_back()} title={emoji.name}>
+        <BandRename
+          value={emoji.name}
+          maxLength={MAX_EMOJI_NAME_LENGTH}
+          label={m.emoji_rename({ name: emoji.name })}
+          field={m.emoji_import_name()}
+          taken={(text) => {
+            const holder = nameTakenBy(text, view.groupEmoji, emoji.id);
+            return holder === undefined ? undefined : m.emoji_import_name_taken({ name: holder.name });
+          }}
+          online={view.edit.online}
+          onSave={(name) => view.edit.updateEmoji(emoji.id, { name })}
+          errorMessage={emojiErrorMessage}
+        />
+      </BackBar>
       {view.edit.online ? null : <EditOffline />}
       <div className={styles.open}>
         <div className={styles.head}>
           <span className={styles.big}>
             <EmojiGlyph emoji={{ group: emoji.id }} view={view} />
           </span>
-          <div className={styles.headText}>
-            <RenameField
-              value={emoji.name}
-              maxLength={MAX_EMOJI_NAME_LENGTH}
-              label={m.emoji_rename({ name: emoji.name })}
-              field={m.emoji_import_name()}
-              taken={(text) => {
-                const holder = nameTakenBy(text, view.groupEmoji, emoji.id);
-                return holder === undefined ? undefined : m.emoji_import_name_taken({ name: holder.name });
-              }}
-              online={view.edit.online}
-              onSave={(name) => view.edit.updateEmoji(emoji.id, { name })}
-              errorMessage={emojiErrorMessage}
-            >
-              <span className={styles.openName}>{emoji.name}</span>
-            </RenameField>
-            <span className={styles.use}>{describeOpenUse(use)}</span>
-          </div>
+          <p className={styles.openUse}>{describeOpenUse(use)}</p>
         </div>
         <SavedKeywords
           keywords={emoji.keywords}
@@ -152,7 +148,7 @@ interface Chosen extends ReducedEmoji {
 }
 
 /**
- * The image at its real sizes and the commands under it; « Remplacer l'image » opens the phone's chooser, then shows the picture reduced, the
+ * The commands of the emoji; « Remplacer l'image » opens the phone's chooser, then shows the picture reduced and at its real sizes, the
  * warning of a background, which never blocks, and « Remplacer »: the expenses keep the emoji, which shows its new image everywhere.
  */
 function ImageSection({
@@ -167,7 +163,6 @@ function ImageSection({
   readonly onDelete: () => void;
 }) {
   const picker = useRef<HTMLInputElement>(null);
-  const hintId = useId();
   const mounted = useMounted();
   const [chosen, setChosen] = useState<Chosen>();
   const [reducing, setReducing] = useState(false);
@@ -226,7 +221,6 @@ function ImageSection({
       release();
     }
   };
-  const image = view.emojiImageOf(emoji);
   const message =
     error === undefined ? null : (
       <p className={styles.error} role="alert">
@@ -251,36 +245,16 @@ function ImageSection({
       />
       {chosen === undefined ? (
         <>
-          {image === undefined ? null : <Previews src={image} name={emoji.name} />}
           {message}
           {/* Busy while the picture is reduced: its end renders the screen again. */}
-          <div className={`${me.card ?? ''} ${styles.actions ?? ''}`} aria-busy={reducing}>
-            <button
-              className={styles.action}
-              type="button"
-              aria-label={m.emoji_replace()}
-              aria-describedby={hintId}
-              disabled={!online || reducing}
-              onClick={pick}
-            >
+          <div className={styles.actions} aria-busy={reducing}>
+            <button className={styles.action} type="button" aria-label={m.emoji_replace()} disabled={!online || reducing} onClick={pick}>
               <ImageIcon />
-              <span className={styles.actionText}>
-                <span className={styles.actionTitle}>{reducing ? m.emoji_import_reducing() : m.emoji_replace()}</span>
-                <span id={hintId} className={styles.actionHint}>
-                  {m.emoji_replace_hint()}
-                </span>
-              </span>
+              {reducing ? m.emoji_import_reducing() : m.emoji_replace()}
             </button>
-            <button
-              ref={opener}
-              className={`${styles.action ?? ''} ${styles.danger ?? ''}`}
-              type="button"
-              aria-haspopup="dialog"
-              disabled={!online || reducing}
-              onClick={onDelete}
-            >
+            <button ref={opener} className={styles.danger} type="button" aria-haspopup="dialog" disabled={!online || reducing} onClick={onDelete}>
               <TrashIcon />
-              <span className={styles.actionTitle}>{m.emoji_delete()}</span>
+              {m.emoji_delete()}
             </button>
           </div>
         </>
@@ -312,12 +286,12 @@ function ImageSection({
           ) : null}
           <Previews src={chosen.preview} name={emoji.name} />
           {message}
-          <div className={layout.actions}>
+          <div className={styles.replaceActions}>
             <button className={layout.button} type="button" aria-disabled={!online || busy || reducing} onClick={() => void replace()}>
               {busy ? m.edit_sending() : m.emoji_replace_submit()}
             </button>
             <button
-              className={layout.link}
+              className={styles.replaceCancel}
               type="button"
               disabled={busy || reducing}
               onClick={() => {

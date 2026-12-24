@@ -58,7 +58,7 @@ describe('sheet of my groups', () => {
     expect(rowNames(list ?? sheet)).toStrictEqual([
       'Week-endJe dois 5,00 €',
       'BretagneJe dois 12,00 €',
-      '🎿SkiEn positif de 42,50 €',
+      '🎿SkiOn me doit 42,50 €',
       'ColocÀ jour',
       'Sans moi',
       'Lien mortCe lien ne marche plus',

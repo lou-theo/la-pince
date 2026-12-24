@@ -20,6 +20,12 @@ Elle passe aussi par-dessus « Salut <prénom> ! » et « Ajoute-toi au groupe �
 
 Le guide (`InstallGuide.tsx`) dessine chaque étape en SVG (`InstallScene.tsx`, téléphone et écrans du navigateur, mis à l'échelle de la place libre), La Pince étant `public/logo.svg` tel quel ; ses animations s'arrêtent sous `prefers-reduced-motion`, La Pince posée sur le geste.
 
+En tête, le retour à l'étape d'avant (caché, sa place gardée, quand il ne mène nulle part), les points des étapes et la croix ; en bas, la consigne puis un seul bouton. Le titre et « Étape N sur M » ne se disent qu'aux lecteurs d'écran, et la consigne précède la scène dans le document, la scène remontée au-dessus par `order`.
+
+Le choix de la barre de Safari 26 (`SafariBarChoice`) n'a pas de « Suivant » : toucher une image choisit la barre et ouvre l'étape suivante, le focus revenant au titre du guide.
+
+Le retour à la première étape, où « Précédent » est caché, rend de même le focus au titre du guide.
+
 Guides faits :
 
 - Android par le bouton de l'app et par le menu de Chrome.

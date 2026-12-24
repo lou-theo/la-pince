@@ -10,7 +10,7 @@ La feuille lit la liste des groupes du téléphone (`listPhoneGroups`, décrite 
 
 Ordre de la liste : le dernier ouvert en tête, le groupe affiché coché (`aria-current`) ; les groupes archivés sous « Archivés · N », repliés, dépliés d'office quand le groupe affiché en est un.
 
-Une ligne : l'icône (emoji Unicode, image d'un emoji du groupe par son adresse, que le cache des images sert hors ligne, mascotte sans icône ou quand l'image échoue, réessayée à la prochaine ouverture de la feuille), le titre (« Nom pas encore connu » pour un groupe repris sans copie), puis « Ce lien ne marche plus » en gris pour une entrée `notFound`, sinon mon solde par `standing` : « Je dois » en rouge, « En positif de » en bleu, « À jour » en gris, rien tant que « qui je suis » est inconnu.
+Une ligne : l'icône (emoji Unicode, image d'un emoji du groupe par son adresse, que le cache des images sert hors ligne, mascotte sans icône ou quand l'image échoue, réessayée à la prochaine ouverture de la feuille), le titre (« Nom pas encore connu » pour un groupe repris sans copie), puis « Ce lien ne marche plus » en gris pour une entrée `notFound`, sinon mon solde par `standing` : « Je dois » en rouge, « On me doit » en bleu, « À jour » en gris, rien tant que « qui je suis » est inconnu.
 
 Toucher un autre groupe navigue vers `~/g/<jeton>`, qui l'ouvre depuis sa copie, hors ligne compris ; toucher le groupe affiché referme la feuille sans changer d'écran ; quitter l'écran par le retour arrière, ou « Qui es-tu ? » redemandé, la referme aussi, sans qu'elle se rouvre au retour sur l'écran. « Rejoindre ou créer un groupe » mène à la page de base, `/lien`.
 
@@ -22,7 +22,7 @@ Un groupe archivé porte en tête des écrans qui ont le menu du bas (liste, sol
 
 Un groupe archivé s'ouvre comme un autre et reste archivé ([telephone.md](telephone.md)).
 
-Un groupe de la liste dont la lecture répond `group_not_found` sans copie à montrer (repris d'une app plus ancienne, copie illisible) ouvre l'écran « groupe introuvable » : le nom que la liste garde dans le bandeau, le message d'erreur, puis « Mes groupes », qui ouvre la feuille, et « Retirer ce groupe du téléphone », qui mène à la confirmation d'un lien mort (saisies perdues dites), enfin « Ouvrir un autre lien » ; sans eux, `/`, qui rouvre le dernier groupe ouvert, y ramènerait sans fin.
+Un groupe de la liste dont la lecture répond `group_not_found` sans copie à montrer (repris d'une app plus ancienne, copie illisible) ouvre l'écran « groupe introuvable » : le nom que la liste garde dans le bandeau, la mascotte, le message d'erreur, puis en bas de l'écran « Ouvrir un autre lien », « Mes groupes », qui ouvre la feuille, et « Retirer ce groupe du téléphone », qui mène à la confirmation d'un lien mort (saisies perdues dites) ; sans ces deux derniers, `/`, qui rouvre le dernier groupe ouvert, y ramènerait sans fin.
 
 L'écran reste en place pendant que le magasin relit le lien (toutes les 30 secondes, au retour au premier plan), sans passer par « Chargement du groupe… », pour qu'une feuille ouverte ne se ferme pas ; une relecture qui échoue faute de réseau montre l'erreur du réseau à sa place.
 

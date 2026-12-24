@@ -16,20 +16,41 @@
   background: var(--color-surface);
 }
 
-/* An emoji of the group: its image at the size of the list, its whole name, how it is used; a touch opens it. */
+/* An emoji of the group: its image at the size of the list, its whole name, how it is used at the end; a touch opens it. */
+.lines {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  list-style: none;
+}
+
 .line {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 3.5rem;
+  min-height: 3.75rem;
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
-  border-top: 1px solid var(--color-border);
   color: inherit;
   text-decoration: none;
 }
 
-li:first-child > .line {
-  border-top: none;
+li + li > .line {
+  border-top: 1px solid var(--color-border);
+}
+
+.found {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.count {
+  composes: heading from '../styles/shapes.module.css';
+
+  margin: 0;
+  padding: 0 var(--space-1);
 }
 
 .image {
@@ -39,22 +60,26 @@ li:first-child > .line {
   flex: none;
 }
 
-.text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
 /* Never cut: the names of the group's emoji tell them apart (decision `docs/decisions/emoji.md`, point 10). */
 .name {
+  flex: 1;
+  min-width: 0;
   overflow-wrap: anywhere;
   font-size: 1rem;
 }
 
 .use {
+  max-width: 45%;
   color: var(--color-muted);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
+  text-align: right;
+}
+
+/* How the emoji opened is used, beside its image. */
+.openUse {
+  min-width: 0;
+  margin: 0;
+  color: var(--color-muted);
 }
 
 /* The screen to import: the form under the band. */
@@ -136,7 +161,6 @@ li:first-child > .line {
   gap: var(--space-3);
   margin: 0;
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--decor-bag);
   border-radius: var(--radius);
   background: var(--decor-ahead-band);
   color: var(--decor-ahead-text);
@@ -157,6 +181,7 @@ li:first-child > .line {
 .warningButton {
   composes: raised from '../styles/shapes.module.css';
 
+  color: var(--decor-ahead-text);
   min-height: 2.5rem;
   padding: 0 var(--space-3);
   font-weight: 600;
@@ -259,7 +284,7 @@ li:first-child > .line {
   font-size: 0.875rem;
 }
 
-/* The emoji opened: its image at 72 px, the size its image is made for (decision `docs/decisions/emoji.md`, point 12), its name and use beside. */
+/* The emoji opened: its image at 72 px, the size its image is made for (decision `docs/decisions/emoji.md`, point 12), its use beside. */
 .open {
   display: flex;
   flex-direction: column;
@@ -285,54 +310,17 @@ li:first-child > .line {
   background: var(--color-surface);
 }
 
-.headText {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.openName {
-  overflow-wrap: anywhere;
-  font-size: 1.25rem;
-  font-weight: 700;
-}
-
-/* « Remplacer l'image » and « Supprimer l'emoji », one card. */
+/* What is done to an emoji, a tag or a type opened, cards stuck together. */
 .actions {
-  display: flex;
-  flex-direction: column;
+  composes: lines from '../styles/shapes.module.css';
 }
 
 .action {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 3.25rem;
-  padding: var(--space-2) var(--space-4);
-  border: none;
-  border-top: 1px solid var(--color-border);
-  background: transparent;
-  color: var(--color-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  composes: lineAction from '../styles/shapes.module.css';
 }
 
-.action:first-child {
-  border-top: none;
-}
-
-.action:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.action svg {
-  flex: none;
-  width: 1.375rem;
-  height: 1.375rem;
+.danger {
+  composes: lineAction lineDanger from '../styles/shapes.module.css';
 }
 
 .actionText {
@@ -340,23 +328,26 @@ li:first-child > .line {
   flex-direction: column;
 }
 
-.actionTitle {
-  font-weight: 600;
-}
-
 .actionHint {
   color: var(--color-muted);
   font-size: 0.875rem;
-}
-
-.danger {
-  color: var(--color-danger);
+  font-weight: 400;
 }
 
 .replacing {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+.replaceActions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.replaceCancel {
+  composes: dismiss from '../styles/shapes.module.css';
 }
 
 .deleted {
@@ -396,34 +387,42 @@ li:first-child > .line {
 }
 
 .choice {
-  --emoji-size: 1.75rem;
+  --emoji-size: 2rem;
 
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 3rem;
+  width: 3rem;
   height: 3rem;
   padding: 0;
   border: none;
   border-radius: 0.75rem;
-  background: var(--color-background);
-  color: var(--color-text);
+  background: none;
   cursor: pointer;
 }
 
 .choice[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--color-accent) 16%, var(--color-surface));
-  box-shadow: 0 0 0 3px var(--color-accent);
+  background: var(--color-mine);
 }
 
 .noChoice {
-  composes: raised from '../styles/shapes.module.css';
+  composes: chip from '../styles/shapes.module.css';
 
-  border: 1px solid var(--edge);
-  background: var(--color-surface);
+  position: relative;
+  min-height: 3rem;
   padding: 0 var(--space-3);
   font-size: 0.875rem;
   font-weight: 600;
+}
+
+/* What is chosen, ticked over its corner as the members are. */
+.tick {
+  composes: tick from '../styles/shapes.module.css';
+
+  position: absolute;
+  top: -0.25rem;
+  right: -0.25rem;
 }
 
 .searchLink {

@@ -1,0 +1,25 @@
+/* Its pencil and its form stand in the row of the band themselves, the form as wide as the band and so on a row of its own. */
+.rename {
+  display: contents;
+}
+
+.rename > form {
+  margin-top: var(--space-2);
+}
+
+/* The one place of the screen that says the name: a long one goes on under itself rather than cut, as the titles of the other bands are. */
+h1:has(+ .rename) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* The pencil as the way back at the other end of the band (`raisedIcon` of `styles/shapes.module.css`). */
+.rename > div > button {
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--edge-light);
+  border-radius: 0.875rem;
+  background: var(--color-surface);
+  box-shadow: 0 2px 0 var(--edge-light);
+  color: var(--color-text);
+}

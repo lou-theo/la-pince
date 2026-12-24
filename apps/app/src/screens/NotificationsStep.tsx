@@ -48,7 +48,7 @@ export function NotificationsStep({ title, icon, step, member, stillMe, notifica
   };
   return (
     <Layout title={title} icon={icon}>
-      <div className={arrival.stack}>
+      <div className={`${arrival.stack ?? ''} ${arrival.aboveTwo ?? ''}`}>
         <Steps step={step} count={step} />
         <div className={arrival.hero}>
           <span className={styles.bell}>
@@ -69,7 +69,6 @@ export function NotificationsStep({ title, icon, step, member, stillMe, notifica
           <button className={styles.later} type="button" onClick={onDone}>
             {m.arrival_notifications_later()}
           </button>
-          <p className={styles.hint}>{m.arrival_notifications_hint()}</p>
         </div>
       </div>
     </Layout>

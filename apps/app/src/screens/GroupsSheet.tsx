@@ -85,7 +85,7 @@ export function GroupsSheet({ current, onClosed }: GroupsSheetProps): ReactNode 
               </svg>
               {m.groups_archived({ count: String(archived.length) })}
             </button>
-            <ul id={archivedId} className={`${styles.list ?? ''} ${styles.archived ?? ''}`} hidden={!unfolded}>
+            <ul id={archivedId} className={styles.list} hidden={!unfolded}>
               {rows(archived)}
             </ul>
           </>

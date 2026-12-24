@@ -32,12 +32,12 @@ import { createGroupStore } from '../sync/groupStore.ts';
 import { settleRemoval } from '../sync/removeGroup.ts';
 import { useArrival } from './arrivals.ts';
 import { GroupHome } from './GroupHome.tsx';
+import styles from './GroupScreen.module.css';
 import { GroupsSheet } from './GroupsSheet.tsx';
 import { InstallOffer } from './InstallOffer.tsx';
 import { InviteSheet } from './InviteSheet.tsx';
 import layout from './Layout.module.css';
-import { Layout } from './Layout.tsx';
-import meStyles from './Me.module.css';
+import { Layout, Logo } from './Layout.tsx';
 import { RemoveGroup } from './RemoveGroup.tsx';
 import { pushPlatform, useGroupNotifications } from './useGroupNotifications.ts';
 import { useGroupPreview } from './useGroupPreview.ts';
@@ -49,8 +49,10 @@ export function GroupScreen({ token }: { readonly token: string }): ReactNode {
   if (!groupTokenSchema.safeParse(token).success) {
     return (
       <Layout>
-        <p className={layout.error}>{m.link_invalid()}</p>
-        <OtherLink />
+        <DeadLink>{m.link_invalid()}</DeadLink>
+        <div className={styles.actions}>
+          <OtherLink />
+        </div>
       </Layout>
     );
   }
@@ -396,26 +398,28 @@ function GroupNotFound({ token }: { readonly token: string }) {
   const entry = groups.find((group) => group.token === token);
   return (
     <Layout {...(entry?.title === undefined ? {} : { title: entry.title })}>
-      <p className={layout.error} role="alert">
-        {loadErrorMessage('group_not_found')}
-      </p>
-      {entry === undefined ? null : (
-        <div className={meStyles.section}>
-          <button
-            className={`${meStyles.card ?? ''} ${meStyles.rowButton ?? ''}`}
-            type="button"
-            aria-haspopup="dialog"
-            onClick={() => {
-              setSheet(true);
-            }}
-          >
-            <span className={meStyles.rowText}>{m.groups_title()}</span>
-          </button>
-          {/* No entries on this screen: the removal counts those of the outbox itself. */}
-          <RemoveGroup token={token} pending={0} online={online} />
-        </div>
-      )}
-      <OtherLink />
+      <DeadLink>{loadErrorMessage('group_not_found')}</DeadLink>
+      <div className={styles.actions}>
+        <OtherLink />
+        {entry === undefined ? null : (
+          <>
+            <button
+              className={styles.other}
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => {
+                setSheet(true);
+              }}
+            >
+              {m.groups_title()}
+            </button>
+            <div className={styles.removal}>
+              {/* No entries on this screen: the removal counts those of the outbox itself. */}
+              <RemoveGroup token={token} pending={0} online={online} />
+            </div>
+          </>
+        )}
+      </div>
       {sheet ? (
         <GroupsSheet
           current={token}
@@ -428,10 +432,22 @@ function GroupNotFound({ token }: { readonly token: string }) {
   );
 }
 
+/** Why a link opens nothing, under the mascot. */
+function DeadLink({ children }: { readonly children: string }) {
+  return (
+    <div className={styles.dead}>
+      <span className={styles.mascot}>
+        <Logo />
+      </span>
+      <p role="alert">{children}</p>
+    </div>
+  );
+}
+
 function OtherLink() {
   return (
     // `~` leaves the group's nested routes.
-    <Link className={layout.link} href="~/lien">
+    <Link className={styles.open} href="~/lien">
       {m.group_other_link()}
     </Link>
   );

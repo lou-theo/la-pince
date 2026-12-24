@@ -103,7 +103,7 @@ export function InstallOffer({ title, platform: given }: InstallOfferProps): Rea
   return (
     <dialog
       ref={dialog}
-      className={phase.name === 'guide' ? `${styles.sheet ?? ''} ${styles.tall ?? ''}` : styles.sheet}
+      className={`${styles.sheet ?? ''} ${(phase.name === 'guide' ? styles.tall : styles.low) ?? ''}`}
       aria-label={phase.name === 'guide' ? m.install_guide_title() : m.install_offer_title()}
       onClose={() => {
         setPhase({ name: 'done' });
@@ -111,9 +111,7 @@ export function InstallOffer({ title, platform: given }: InstallOfferProps): Rea
     >
       {phase.name === 'offer' ? (
         <div className={styles.offer}>
-          <span className={styles.handle} aria-hidden="true" />
-          <div className={styles.hero} aria-hidden="true">
-            <span className={styles.halo} />
+          <div className={`${styles.hero ?? ''} ${styles.astride ?? ''}`} aria-hidden="true">
             <span className={styles.hop}>
               <img className={styles.bob} src="/logo.svg" alt="" />
             </span>
@@ -122,7 +120,6 @@ export function InstallOffer({ title, platform: given }: InstallOfferProps): Rea
             <span>{m.install_offer_title()}</span>
             <span className={styles.follow}>{m.install_offer_follow()}</span>
           </h2>
-          <p className={styles.offerText}>{m.install_offer_explanation()}</p>
           <button
             className={`${styles.primary ?? ''} ${styles.start ?? ''}`}
             type="button"
@@ -152,8 +149,6 @@ export function InstallOffer({ title, platform: given }: InstallOfferProps): Rea
           <button className={styles.later} type="button" onClick={close}>
             {m.install_offer_later()}
           </button>
-          {/* Said in a group only: without one, the entry is on the screen itself, under the link to paste. */}
-          {title === undefined ? null : <p className={`${styles.muted ?? ''} ${styles.profileHint ?? ''}`}>{m.install_offer_profile()}</p>}
         </div>
       ) : null}
       {phase.name === 'guide' ? (

@@ -63,13 +63,13 @@ describe('the screen of the group’s tags', () => {
     const { user } = await open('/moi/groupe/etiquettes');
     expect(screen.getByRole('heading', { level: 2, name: 'Catégorie · 2' })).toBeDefined();
     expect(screen.getByRole('heading', { level: 2, name: 'Lieu · 1' })).toBeDefined();
-    expect(lines('Catégorie')).toStrictEqual(['Courses2 dépenses', 'Restaurantpas encore utilisée']);
+    expect(lines('Catégorie')).toStrictEqual(['Courses2 dépenses', 'Restaurant']);
     expect(lines('Lieu')).toStrictEqual([]);
     const archived = within(section('Catégorie')).getByRole('button', { name: 'Archivées · 1' });
     expect(archived.getAttribute('aria-expanded')).toBe('false');
     await user.click(archived);
     expect(archived.getAttribute('aria-expanded')).toBe('true');
-    expect(lines('Catégorie')).toStrictEqual(['Courses2 dépenses', 'Restaurantpas encore utilisée', 'Cinémaarchivée · 1 dépense']);
+    expect(lines('Catégorie')).toStrictEqual(['Courses2 dépenses', 'Restaurant', 'Cinémaarchivée · 1 dépense']);
   });
 
   it('unfolds one type at a time, kept in the address, a second touch folding it', async () => {
@@ -97,7 +97,7 @@ describe('the screen of the group’s tags', () => {
 
   it('opens on the first type when the address names one the group no longer has', async () => {
     await open('/moi/groupe/etiquettes?type=gone');
-    expect(lines('Catégorie')).toStrictEqual(['Courses2 dépenses', 'Restaurantpas encore utilisée']);
+    expect(lines('Catégorie')).toStrictEqual(['Courses2 dépenses', 'Restaurant']);
   });
 
   it('shows every tag found under its type by name or keyword, archived ones marked, and says when none is', async () => {
@@ -131,7 +131,7 @@ describe('adding a tag', () => {
     expect(await screen.findByText('Bar')).toBeDefined();
     expect(screen.queryByRole('textbox', { name: 'Nom de la nouvelle étiquette' })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ajouter une étiquette dans Catégorie' }));
-    expect(lines('Catégorie')).toStrictEqual(['Barpas encore utilisée', 'Courses2 dépenses', 'Restaurantpas encore utilisée']);
+    expect(lines('Catégorie')).toStrictEqual(['Bar', 'Courses2 dépenses', 'Restaurant']);
     const created = server.group().tags?.find((tag) => tag.name === 'Bar');
     expect(created).toMatchObject({ type: 'category', keywords: [], archived: false });
     expect(screen.getByRole('link', { name: 'Retour au groupe' })).toBeDefined();
@@ -142,11 +142,11 @@ describe('adding a tag', () => {
     await user.click(screen.getByRole('button', { name: 'Ajouter une étiquette dans Catégorie' }));
     const field = screen.getByRole('textbox', { name: 'Nom de la nouvelle étiquette' });
     await user.type(field, 'CINEMA');
-    expect(screen.getByRole('alert').textContent).toBe('Déjà prise par « Cinéma », archivée (majuscules et accents ne comptent pas).');
+    expect(screen.getByRole('alert').textContent).toBe('Déjà prise par « Cinéma », archivée.');
     expect(screen.getByRole('button', { name: 'Ajouter' }).hasAttribute('disabled')).toBe(true);
     await user.clear(field);
     await user.type(field, 'courses');
-    expect(screen.getByRole('alert').textContent).toBe('Déjà prise par « Courses » (majuscules et accents ne comptent pas).');
+    expect(screen.getByRole('alert').textContent).toBe('Déjà prise par « Courses ».');
     await user.keyboard('{Enter}');
     expect(server.calls.filter((call) => call.endsWith('/tags'))).toHaveLength(0);
     expect(field).toHaveProperty('value', 'courses');
@@ -245,6 +245,6 @@ describe('adding a tag', () => {
     cutNetwork();
     expect(screen.getByRole('status').textContent).toMatch(/^Pas de réseau\./);
     expect(screen.getByRole('button', { name: 'Ajouter une étiquette dans Catégorie' }).hasAttribute('disabled')).toBe(true);
-    expect(lines('Catégorie')).toStrictEqual(['Courses2 dépenses', 'Restaurantpas encore utilisée']);
+    expect(lines('Catégorie')).toStrictEqual(['Courses2 dépenses', 'Restaurant']);
   });
 });

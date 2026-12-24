@@ -89,9 +89,9 @@ describe('the card « Les soldes, semaine par semaine »', () => {
     const sheet = screen.getByRole('dialog', { name: 'Filtres' });
     await user.click(within(within(sheet).getByRole('group', { name: 'Type' })).getByRole('button', { name: 'Remboursements' }));
     await user.keyboard('{Escape}');
-    // A tab whose filters keep no expense keeps the card, which says the filters do not change it.
+    // A tab whose filters keep no expense keeps the card, the one of the curves over it saying that the filters do not change them.
     expect(screen.getByText('Les statistiques ne comptent que les dépenses : aucune dans ces filtres.')).toBeDefined();
-    expect(card().querySelector(':scope > p')?.textContent).toBe('Les filtres ne changent pas les soldes, sauf la période.');
+    expect(card().querySelector(':scope > p')).toBeNull();
 
     fireEvent.change(cursor(), { target: { value: '0' } });
     expect(reading()).toBe('25 oct. · Voir cette semaine');

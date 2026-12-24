@@ -29,12 +29,17 @@ export const typeSettingsAddress = (type: TagType): string => `${TAGS_LIST}/type
 /** The address of the list with `type` unfolded, or none for an empty one. */
 export const typeAddress = (type: TagTypeId | ''): string => `${TAGS_LIST}?${new URLSearchParams({ [TYPE_PARAM]: type }).toString()}`;
 
-/** How a tag is used, as its line says it: « pas encore utilisée », « 1 dépense », « 28 dépenses ». */
-export function describeUse(uses: TagUses, tag: Tag): string {
+/** How a tag is used, as its line says it: « archivée », « 1 dépense », « 28 dépenses », nothing for one offered that no expense carries. */
+export function describeUse(uses: TagUses, tag: Tag): string | undefined {
   const expenses = expensesOf(uses, tag.id);
-  if (expenses === 0) {
-    return m.group_tags_unused();
+  const counted = expenses === 0 ? undefined : countExpenses(expenses);
+  if (!tag.archived) {
+    return counted;
   }
+  return counted === undefined ? m.group_tags_archived_mark() : `${m.group_tags_archived_mark()} · ${counted}`;
+}
+
+function countExpenses(expenses: number): string {
   return expenses === 1 ? m.group_emoji_expenses_one() : m.group_emoji_expenses({ count: String(expenses) });
 }
 
@@ -201,12 +206,8 @@ function TagLines({ tags, uses }: { readonly tags: readonly Tag[]; readonly uses
       {tags.map((tag) => (
         <li key={tag.id}>
           <Link className={styles.line} href={`${TAGS_LIST}/${encodeURIComponent(tag.id)}`}>
-            <span className={styles.lineText}>
-              <span className={styles.name}>{tag.name}</span>
-              <span className={styles.use}>
-                {tag.archived ? `${m.group_tags_archived_mark()} · ${describeUse(uses, tag)}` : describeUse(uses, tag)}
-              </span>
-            </span>
+            <span className={styles.name}>{tag.name}</span>
+            <span className={styles.use}>{describeUse(uses, tag)}</span>
             <Chevron />
           </Link>
         </li>
