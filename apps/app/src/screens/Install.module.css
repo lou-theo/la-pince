@@ -120,6 +120,11 @@
   animation: pince-peek 3.2s 1s ease-in-out infinite;
 }
 
+/* As the logo of the band (`Layout.module.css`). */
+:global(:root[data-theme='dark']) :is(.bob, .peek) {
+  filter: drop-shadow(0 0 0.5px #f6f1e9) drop-shadow(0 0 0.5px #f6f1e9);
+}
+
 /* The banner of a browser built into an app, above the group: discreet, the group still in reach below. La Pince stands out of its top edge. */
 .banner {
   display: flex;

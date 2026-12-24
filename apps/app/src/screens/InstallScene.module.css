@@ -16,6 +16,11 @@
   max-height: 26rem;
 }
 
+/* As the logo of the band (`Layout.module.css`): the black phone and La Pince would vanish on the dark guide. */
+:global(:root[data-theme='dark']) .scene {
+  filter: drop-shadow(0 0 0.5px #f6f1e9) drop-shadow(0 0 0.5px #f6f1e9);
+}
+
 /* One gesture every 3.4 s: La Pince comes in claw first, taps, and what the tap opens appears. Times are shared, so that each part lands on the
    tap. Lengths are in the scene's units. */
 .tap {
