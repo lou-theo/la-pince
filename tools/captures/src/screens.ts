@@ -278,8 +278,8 @@ const notificationsOn = (end: boolean) => ({
 /** Opens the sheet of the threshold of the relaunch of the refunds from the line below the tags, never sent: the demo group keeps its threshold. */
 const openRefundThreshold = async (page: Page, demo: Demo): Promise<void> => {
   await openGroupTab(page, demo);
-  // The line of the icon opens a sheet too, from inside its block: the threshold's is the one laid straight in the page.
-  await page.locator('main > button[aria-haspopup="dialog"]').click();
+  // The line of the icon opens a sheet too: the threshold's is the one described by its value.
+  await page.locator('main button[aria-haspopup="dialog"][aria-describedby]').click();
   await page.locator('dialog[open] input[inputmode="decimal"]').waitFor();
 };
 
