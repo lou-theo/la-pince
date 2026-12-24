@@ -455,6 +455,7 @@
   "member_suggested": "Remboursements suggérés pour que tout le groupe soit à jour.",
   "member_not_found": "Ce membre n'est pas dans le groupe.",
   "operations_add_expense": "Ajouter une dépense",
+  "tab_add": "Ajouter",
   "operation_edit": "Modifier",
   "operation_delete_expense": "Supprimer la dépense",
   "operation_delete_reimbursement": "Supprimer le remboursement",

@@ -6,8 +6,6 @@
 
 .days {
   gap: var(--space-3);
-  /* The last card scrolls above the add button. */
-  padding-bottom: calc(var(--add-button-size) + var(--space-4));
 }
 
 .day {
@@ -16,10 +14,9 @@
 
 /* The day said once, above its cards, out of them. */
 .dayHeading {
+  composes: heading from '../styles/shapes.module.css';
+
   margin: 0 var(--space-1);
-  color: var(--color-muted);
-  font-size: 0.8125rem;
-  font-weight: 600;
 }
 
 .list {
@@ -188,28 +185,6 @@
 /* My own share of what I paid alone is neither a gain nor a debt: the text color, as « Ma part ». */
 .own {
   color: var(--color-text);
-}
-
-.add {
-  /* Round button over the list, above the menu, inside the column on a computer. */
-  position: fixed;
-  right: max(var(--space-4), env(safe-area-inset-right), calc((100vw - var(--column-width)) / 2 + var(--space-4)));
-  bottom: calc(var(--nav-total) + var(--space-4));
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--add-button-size);
-  height: var(--add-button-size);
-  border-radius: 50%;
-  background: var(--color-accent);
-  color: var(--color-accent-text);
-  box-shadow: var(--shadow-raised);
-}
-
-.add svg {
-  width: 1.625rem;
-  height: 1.625rem;
 }
 
 /* An empty group, centered: what to do next below what it is. */

@@ -4,6 +4,8 @@ import { type Cents, centsSchema, type MemberId, memberIdSchema } from '@la-pinc
 const SHEET_BACKS: readonly string[] = ['/soldes', '/soldes/remboursements', '/moi', '/moi/groupe'];
 const DEFAULT_BACK = '/soldes';
 const EXPENSES = '/';
+// The screens of the menu besides, where a new expense opens from.
+const MENU_BACKS: readonly string[] = [EXPENSES, '/statistiques'];
 
 /** Link to a member's sheet, whose arrow leads back to `back`; an identifier needs no escaping (`memberIdSchema`). */
 export function sheetHref(id: MemberId, back: string): string {
@@ -45,7 +47,7 @@ export function linkedAmount(montant: string | null): Cents | undefined {
 
 /**
  * Where the way back of a screen leads, read from its `?retour=`: for a member's sheet, one of the screens it opens from; for the reimbursement page,
- * also a sheet, itself with its way back, or the expenses, where a new expense opens from. Anything else (another site, a path outside the group's
+ * also a sheet, itself with its way back, or the other screens of the menu, where a new expense opens from. Anything else (another site, a path outside the group's
  * screens) leads to the balances, and a sheet's link is rebuilt rather than taken as given.
  */
 export function backOf(screen: 'sheet' | 'reimbursement', retour: string | null): string {
@@ -55,8 +57,8 @@ export function backOf(screen: 'sheet' | 'reimbursement', retour: string | null)
   if (SHEET_BACKS.includes(retour)) {
     return retour;
   }
-  if (screen === 'reimbursement' && retour === EXPENSES) {
-    return EXPENSES;
+  if (screen === 'reimbursement' && MENU_BACKS.includes(retour)) {
+    return retour;
   }
   const sheet = screen === 'reimbursement' ? /^\/membres\/([^/?#]+)(?:\?([^#]*))?$/.exec(retour) : null;
   const id = memberIdSchema.safeParse(sheet?.[1]);
@@ -67,8 +69,8 @@ export function backOf(screen: 'sheet' | 'reimbursement', retour: string | null)
 }
 
 /**
- * Where a new expense or income closes back to, read from its place in the history: the screen its first form opened from, written there by a change of
- * type (`retour`) and read as the way back of a reimbursement's page (`backOf`); the expenses, where a new one opens from, when none was written.
+ * Where a new expense or income closes back to, read from its place in the history: the screen its first form opened from, written there by the menu or
+ * by a change of type (`retour`) and read as the way back of a reimbursement's page (`backOf`); the expenses, where a new one opens from, when none was written.
  */
 export function carriedBack(state: unknown): string {
   const retour = typeof state === 'object' && state !== null && 'retour' in state ? state.retour : undefined;

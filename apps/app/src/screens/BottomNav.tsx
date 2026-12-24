@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
 import styles from './BottomNav.module.css';
@@ -62,8 +62,12 @@ export function chromeOf(location: string): Chrome {
   return { section: 'operations', nav: true, screenBar: false, filters: path === '/' ? 'list' : undefined };
 }
 
-/** Menu at the bottom of the group's screens: the expenses, the balances and the statistics, the current one marked. */
+/**
+ * Menu at the bottom of the group's screens: the expenses, the balances and the statistics, the current one marked, then the way to add an expense,
+ * whose form closes back to the screen it opens from.
+ */
 export function BottomNav({ section }: { readonly section: Section }): ReactNode {
+  const [location] = useLocation();
   return (
     <nav className={styles.nav} aria-label={m.tabs_label()}>
       <Tab href="/" active={section === 'operations'} label={m.tab_operations()}>
@@ -75,6 +79,12 @@ export function BottomNav({ section }: { readonly section: Section }): ReactNode
       <Tab href="/statistiques" active={section === 'stats'} label={m.tab_stats()}>
         <path d="M5 20V11M12 20V4M19 20v-6" />
       </Tab>
+      <Link className={styles.add} href="/nouvelle-depense" state={{ retour: trimmed(location) }} aria-label={m.operations_add_expense()}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+        {m.tab_add()}
+      </Link>
     </nav>
   );
 }

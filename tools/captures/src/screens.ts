@@ -36,7 +36,7 @@ const operationLink = 'main a[href*="/operations/"]';
 const balancesTab = 'nav a[href$="/soldes"]';
 // The arrow of an operation opened, back to the list.
 const detailBack = 'header a[href$="/"]';
-const newExpenseLink = 'main a[href$="/nouvelle-depense"]';
+const newExpenseLink = 'a[href$="/nouvelle-depense"]';
 // Lines of the ranking, each opening a member's sheet, the largest balance first: under the balances' address before, at their own since.
 const memberLine = 'main a[href*="membres/"]';
 const transfersLink = 'main a[href$="/soldes/remboursements"]';
