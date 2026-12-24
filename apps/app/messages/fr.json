@@ -64,7 +64,7 @@
   "tab_balances": "Soldes",
   "tab_stats": "Stats",
   "operations_empty": "Aucune dépense pour l'instant.",
-  "operations_empty_hint": "Ajoute la première avec le bouton +.",
+  "operations_empty_hint": "Ajoute la première avec le bouton Ajouter.",
   "operation_reimbursed": "{from} a remboursé {to}",
   "operation_paid": "{name} a payé {amount}",
   "operation_you_paid": "J'ai payé {amount}",
