@@ -178,11 +178,13 @@
   align-items: center;
   justify-content: center;
   gap: 0.375rem;
+  width: 100%;
   min-height: 3rem;
   font-size: 0.9375rem;
 }
 
 .banner .copy {
+  width: auto;
   min-height: 2.5rem;
   padding: 0 0.875rem;
   border-radius: 0.875rem;
