@@ -540,42 +540,44 @@ function PeriodRow({ shown, period, today, onChange }: PeriodRowProps) {
   );
   return (
     <>
-      <section className={styles.choices} aria-label={m.filters_period()}>
-        {fixed('last30', m.filters_period_last30())}
-        {fixed('last12', m.filters_period_last12())}
-        {fixed('all', m.filters_period_all())}
-        <Choice active={period.kind === 'days'} onClear={clear}>
-          <button
-            className={styles.choiceButton}
-            type="button"
-            aria-pressed={period.kind === 'days'}
-            aria-haspopup="dialog"
-            // The days shown kept in the name, for a voice command that says them.
-            aria-label={period.kind === 'days' ? m.filters_period_dates_chosen({ days: daysChoice(period.from, period.to, today) }) : undefined}
-            onClick={openCalendar}
-          >
-            {period.kind === 'days' ? (
-              daysChoice(period.from, period.to, today)
-            ) : (
-              <>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect x="3" y="5" width="18" height="16" rx="2" />
-                  <path d="M3 10h18M8 3v4M16 3v4" />
-                </svg>
-                {m.filters_period_dates()}
-              </>
-            )}
-          </button>
-        </Choice>
-      </section>
+      <div className={styles.period}>
+        <section className={styles.choices} aria-label={m.filters_period()}>
+          {fixed('last30', m.filters_period_last30())}
+          {fixed('last12', m.filters_period_last12())}
+          {fixed('all', m.filters_period_all())}
+          <Choice active={period.kind === 'days'} onClear={clear}>
+            <button
+              className={styles.choiceButton}
+              type="button"
+              aria-pressed={period.kind === 'days'}
+              aria-haspopup="dialog"
+              // The days shown kept in the name, for a voice command that says them.
+              aria-label={period.kind === 'days' ? m.filters_period_dates_chosen({ days: daysChoice(period.from, period.to, today) }) : undefined}
+              onClick={openCalendar}
+            >
+              {period.kind === 'days' ? (
+                daysChoice(period.from, period.to, today)
+              ) : (
+                <>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="3" y="5" width="18" height="16" rx="2" />
+                    <path d="M3 10h18M8 3v4M16 3v4" />
+                  </svg>
+                  {m.filters_period_dates()}
+                </>
+              )}
+            </button>
+          </Choice>
+        </section>
+      </div>
       <DatesSheet
         dialog={calendar}
         today={today}

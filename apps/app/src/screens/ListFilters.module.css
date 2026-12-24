@@ -122,10 +122,11 @@
   display: none;
 }
 
-/* A long search, the first tag then alone with « +N », ends with an ellipsis. */
+/* The first tag, then alone with « +N », gives way when it is too long: a search ends with an ellipsis, faces are cut. */
 .tag:first-child {
   flex: 0 1 auto;
   min-width: 0;
+  overflow: hidden;
 }
 
 /* Every tag at its own width, while it is measured (`Summary`). */
@@ -288,7 +289,7 @@
 .row,
 .tagsRow,
 .pair,
-.choices {
+.period {
   padding-top: var(--space-3);
   border-top: 1px solid var(--color-border);
 }

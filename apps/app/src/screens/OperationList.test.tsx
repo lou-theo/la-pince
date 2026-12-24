@@ -75,6 +75,26 @@ describe('my part on a line', () => {
   });
 });
 
+describe('sign of my part', () => {
+  it('goes to what I advanced, never to a reimbursement nor to my own share', async () => {
+    const more = [
+      change({ id: 'op-toll', date: '2026-11-06', title: 'Péage', payer: 'm2', lines: [['m3', 700]] }),
+      change({ id: 'op-own', date: '2026-11-06', title: 'Livre', payer: 'm2', lines: [['m2', 900]] }),
+      change({ id: 'op-sent', date: '2026-11-06', title: 'Rendu', payer: 'm2', lines: [['m1', 500]], kind: 'reimbursement' }),
+      change({ id: 'op-received', date: '2026-11-06', title: 'Virement', payer: 'm3', lines: [['m2', 300]], kind: 'reimbursement' }),
+    ];
+    await openAsBruno(token, '/', { more });
+    const end = (title: string) => screen.getByRole('link', { name: new RegExp(`^${title} `) }).lastElementChild?.textContent.replace(/\s/g, ' ');
+    expect(['Courses', 'Péage', 'Livre', 'Rendu', 'Virement'].map(end)).toStrictEqual([
+      'Je dois−20,00 €',
+      "J'ai avancé+7,00 €",
+      'Ma part9,00 €',
+      'Versé5,00 €',
+      'Reçu3,00 €',
+    ]);
+  });
+});
+
 describe('an income on a line', () => {
   it('says who received it and my share due, or beyond my share what I owe when I received it, alone or with others', async () => {
     const { chalet, refund } = refundedChalet();
