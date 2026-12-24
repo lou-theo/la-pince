@@ -44,7 +44,7 @@ describe('contrast', () => {
 describe('paletteOf', () => {
   it('gives « Catégorie » (hue 215) the blue of the screens: a pale tint and a strong blue in the light theme', () => {
     expect(paletteOf(215, 'light')).toStrictEqual({ tint: '#dbe8fa', lightness: 42.2, strong: '#2960ae' });
-    expect(paletteOf(215, 'dark')).toStrictEqual({ tint: '#1c2f4a', lightness: 66.1, strong: '#73a0de' });
+    expect(paletteOf(215, 'dark')).toStrictEqual({ tint: '#1c2f4a', lightness: 66.5, strong: '#75a1df' });
   });
 
   it.each(themes)('keeps every hue readable in the %s theme: the strong color at 5:1 on the tint, both backgrounds and under its text', (theme) => {
@@ -84,8 +84,8 @@ describe('tagPalettes', () => {
 });
 
 describe('tagShades', () => {
-  it('gives « Catégorie » the seven blues of its ring, from the strong color towards the white of the card', () => {
-    expect(tagShades(215).light).toStrictEqual(['#2960ae', '#4474b8', '#5f88c2', '#799ccc', '#94b0d7', '#afc3e1', '#cad7eb']);
+  it('gives « Catégorie » the seven blues of its ring, from the strong color towards the card', () => {
+    expect(tagShades(215).light).toStrictEqual(['#2960ae', '#4474b7', '#5f87c1', '#799bca', '#94afd4', '#afc2dd', '#cad6e6']);
   });
 
   it.each(themes)('starts every hue of the %s theme on its strong color, fading towards the card one way, two neighbours apart', (theme) => {

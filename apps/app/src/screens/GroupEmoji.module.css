@@ -186,7 +186,7 @@ li:first-child > .line {
   min-width: 0;
   padding: var(--space-2);
   border-radius: var(--radius);
-  background: #ffffff;
+  background: #fffdf9;
   color: #1c1917;
 }
 
@@ -203,8 +203,8 @@ li:first-child > .line {
 }
 
 .dark {
-  background: #292524;
-  color: #f5f5f4;
+  background: #26322b;
+  color: #f2f5f0;
 }
 
 .previewText {

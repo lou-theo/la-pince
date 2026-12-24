@@ -1,10 +1,11 @@
 /**
  * Backgrounds a tag's colors are read on, as `src/styles/global.css` sets them for each theme (`--color-background`, `--color-surface`), and the
  * text set on the strong color of a chosen tag: white in the light theme, the app's dark text in the dark one. A test reads them back from the CSS.
+ * What is drawn in the light theme whatever the page's (the guide to install, the picture of a link preview) takes its backgrounds here too.
  */
 export const THEME_COLORS = {
-  light: { background: '#faefd8', surface: '#ffffff', onStrong: '#ffffff' },
-  dark: { background: '#1c1917', surface: '#292524', onStrong: '#1c1917' },
+  light: { background: '#f6f1e9', surface: '#fffdf9', onStrong: '#ffffff' },
+  dark: { background: '#1b2520', surface: '#26322b', onStrong: '#1c1917' },
 } as const;
 
 export type Theme = keyof typeof THEME_COLORS;
