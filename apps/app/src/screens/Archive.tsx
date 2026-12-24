@@ -34,14 +34,14 @@ export function ArchiveGroup({ token }: { readonly token: string }): ReactNode {
   );
 }
 
-/** « Ce groupe est archivé · Désarchiver », above the screens of the menu of a group archived; nothing for the others. */
-export function ArchivedBanner({ token }: { readonly token: string }): ReactNode {
+/** « Ce groupe est archivé · Désarchiver », a line of the cards over the list; nothing for a group that is not. */
+export function ArchivedLine({ token }: { readonly token: string }): ReactNode {
   const archived = useArchived(token);
   if (archived !== true) {
     return null;
   }
   return (
-    <div className={styles.banner}>
+    <div className={styles.line}>
       <p className={styles.text}>{m.archived_banner()}</p>
       <button
         className={styles.unarchive}
@@ -52,6 +52,15 @@ export function ArchivedBanner({ token }: { readonly token: string }): ReactNode
       >
         {m.archived_unarchive()}
       </button>
+    </div>
+  );
+}
+
+/** The same line alone, above the other screens of the menu. */
+export function ArchivedBanner({ token }: { readonly token: string }): ReactNode {
+  return (
+    <div className={styles.banner}>
+      <ArchivedLine token={token} />
     </div>
   );
 }

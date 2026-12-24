@@ -58,19 +58,17 @@ La ligne « Ces soldes comptent N saisies non envoyées » (`PendingLine`, `pend
 
 ## Écrans
 
-Liste : la ligne garde sa date et dit, à la place de ma part, ce que la dépense attend de moi (`waitingRole`, `group.ts`) : « Je dois compléter » pour qui est dans `waitingFor`, « En attente des autres » pour tout autre participant ou payeur, « Pas concerné, à compléter » pour les autres membres. Un revenu lié dit « En attente de « Chalet » ».
+Liste : la ligne garde sa date et dit, à la place de ma part, ce que la dépense attend de moi (`waitingRole`, `group.ts`) : « À compléter » pour qui est dans `waitingFor`, « En attente » pour tout autre participant ou payeur, rien pour les autres membres. Un revenu lié dit « En attente » à ses concernés. Un lecteur d'écran entend « En attente des autres », « Pas concerné, à compléter » ou « En attente de « Chalet » ».
 
 Un « ? » marque l'emoji de sa ligne, caché aux lecteurs d'écran puisque la mention le dit ; ni un revenu lié ni une dépense supprimée n'en ont.
 
-Bandeau (`ToCompleteBanner.tsx`) : au-dessus de la liste, les dépenses qui m'attendent, saisies non envoyées comprises ; un toucher active « Me concerne » et « À compléter » et donne le focus à cette pastille, le bandeau partant.
-
-Le bandeau n'est là que sans filtre ou sous « Me concerne » seul, un autre critère restant sinon actif après le toucher.
+« Je dois compléter N dépenses » (`ToCompleteLine.tsx`) : une ligne sous celle de mon solde, sur la liste sans aucun filtre seulement, compte les dépenses qui m'attendent, saisies non envoyées comprises ; un toucher active « Me concerne » et « À compléter » et donne le focus à cette pastille, la ligne partant.
 
 Sous « À compléter », `byRole` (`src/model/listing.ts`) range la liste en deux groupes à la place des jours, et chaque ligne dit sa date.
 
 « En attente des autres » réunit aussi celles qui ne me concernent pas, leur mention les distinguant.
 
-Filtres (`keeps`, `listFilter.ts`) : ses participants sont ceux qu'elle concerne, « Me concerne » y ajoute ses payeurs, et le montant est celui payé. L'en-tête chiffré d'une liste filtrée la compte à part ([filtres.md](filtres.md), Chiffre au-dessus de la liste) ; la feuille des filtres des statistiques annonce ses résultats et offre ses mois sans elle.
+Filtres (`keeps`, `listFilter.ts`) : ses participants sont ceux qu'elle concerne, « Me concerne » y ajoute ses payeurs, et le montant est celui payé. L'en-tête d'une liste filtrée ne la compte que quand rien d'autre ne compte ([filtres.md](filtres.md), Chiffres au-dessus de la liste) ; la feuille des filtres des statistiques annonce ses résultats et offre ses mois sans elle.
 
 Détail (`WaitingBox`, `WaitingLine.tsx`) : entre qui a payé et la répartition, un encadré dit ce qui reste à attribuer et à qui il manque quelque chose, par leur nom jusqu'à deux et par leur nombre au-delà, ou la remise sans preneur. Pas de « Annulée ou remboursée ? » ; « Supprimer » reste.
 
@@ -178,7 +176,7 @@ Refusée alors qu'elle part, directement ou non, d'une réponse refusée (`unsee
 
 Chaque version s'ouvre, à compléter ou non. Le résumé d'une carte ajoute « complète » ou « à compléter » quand la version a changé cela, et « qui doit compléter » quand elle n'a changé que cela (`waitedFor`, une marque de frais communs) ; un montant fixé absent s'y lit « non fixé ».
 
-Ni le détail d'une dépense à compléter ni ses versions passées ne disent qu'elle est hors des soldes ; l'en-tête d'une liste filtrée et le revenu qui l'attend le disent.
+Ni le détail d'une dépense à compléter ni ses versions passées ne disent qu'elle est hors des soldes ; le revenu qui l'attend le dit.
 
 La feuille de restauration dit ce que le geste fait aux soldes : la dépense en sort, ou y revient, avec l'argent rendu sur elle s'il y en a (`countingText`, `RestoreSheet.tsx`). Une version d'un revenu dit de même qu'il attend sa dépense, ou qu'il compte quand celui d'aujourd'hui attend.
 

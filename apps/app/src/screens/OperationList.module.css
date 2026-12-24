@@ -19,23 +19,27 @@
   margin: 0 var(--space-1);
 }
 
+/* The cards over the list: my balance, what I have to complete, a group archived. */
+.lead {
+  composes: lines from '../styles/shapes.module.css';
+}
+
+.lead:empty {
+  display: none;
+}
+
 .list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
+  composes: lines from '../styles/shapes.module.css';
 }
 
 .row {
+  composes: line from '../styles/shapes.module.css';
+
   display: flex;
   align-items: center;
   gap: 0.625rem;
   min-height: 3.5rem;
   padding: 0.5625rem 0.875rem 0.5625rem 0.625rem;
-  border-radius: var(--radius);
-  background: var(--color-surface);
   color: inherit;
   text-decoration: none;
   font-variant-numeric: tabular-nums;
@@ -74,15 +78,11 @@
   line-height: 1;
 }
 
-.main,
-.part {
+.main {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 0.0625rem;
-}
-
-.main {
-  flex: 1;
   min-width: 0;
 }
 
@@ -139,11 +139,11 @@
   font-style: italic;
 }
 
+/* My part, neither a gain nor a debt unless a color below says so: my own share, a reimbursement. */
 .part {
-  flex-shrink: 0;
-  align-items: flex-end;
+  flex: none;
   color: var(--color-muted);
-  text-align: right;
+  font-weight: 700;
 }
 
 /* An expense that expects me, in the color of what is missing. */
@@ -151,28 +151,12 @@
   color: var(--color-highlight-text);
 }
 
-/* Two short lines, cut where the text says. */
-.twoLines {
-  white-space: pre;
-}
-
-/* The expense an income waits for, on as many lines as it takes: its title leaves the line its own. */
 .awaiting {
-  max-width: 40%;
-  overflow-wrap: anywhere;
-}
-
-.partLabel {
   font-size: 0.75rem;
   font-weight: 500;
 }
 
-.amount {
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-/* One color per meaning: what I owe in the color of debts, what I advanced or am owed in the color of credits, the rest neutral. */
+/* One color per meaning: what I owe in the color of debts, what I advanced or am owed in the color of credits. */
 .owe {
   color: var(--color-danger);
 }
@@ -180,11 +164,6 @@
 .advanced,
 .owed {
   color: var(--color-positive);
-}
-
-/* My own share of what I paid alone is neither a gain nor a debt: the text color, as « Ma part ». */
-.own {
-  color: var(--color-text);
 }
 
 /* An empty group, centered: what to do next below what it is. */
@@ -219,10 +198,11 @@
   text-decoration: line-through;
 }
 
-/* The last line under « 12 mois »: a button drawn as a card of the list, its icon in a round cell, « Afficher » in the accent. */
+/* The last line under « 12 mois »: a button drawn as a card of the list, alone under its heading, « Afficher » in the accent. */
 .older {
   width: 100%;
   border: none;
+  border-radius: var(--radius);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -235,14 +215,12 @@
   justify-content: center;
   width: 2.25rem;
   height: 2.25rem;
-  border-radius: 50%;
-  background: var(--color-mine);
   color: var(--color-muted);
 }
 
 .olderIcon svg {
-  width: 1.125rem;
-  height: 1.125rem;
+  width: 1.375rem;
+  height: 1.375rem;
 }
 
 .olderShow {

@@ -3,7 +3,8 @@ import corpus from '@la-pince/core/fixtures/tricount-demo.json' with { type: 'js
 import { expect, type Page } from '@playwright/test';
 
 import { tokenFor } from '../src/groups.ts';
-import { appUrl, balances, cents, openAs, openTab, test } from './app.ts';
+import { appUrl, balances, openAs, openTab, test } from './app.ts';
+import { readHeading } from './figures.ts';
 
 const group = convertTricount(corpus);
 const idOf = (name: string) => group.members.find((member) => member.name === name)?.id;
@@ -12,47 +13,25 @@ const effects = group.operations.map((operation) => ({ effect: computeEffect(ope
 // Concerned: a share other than 0, below zero when a discount outweighs it.
 const involvesMe = (effect: Effect) => effect.shares.some((share) => share.member === me && share.amount !== 0);
 const shareOf = (effect: Effect) => effect.shares.find((share) => share.member === me)?.amount ?? 0;
-const paymentOf = (effect: Effect, member = me) => effect.payments.find((payment) => payment.member === member)?.amount ?? 0;
-const paidBy = (effect: Effect, member = me) => paymentOf(effect, member) > 0;
+const paidBy = (effect: Effect, member = me) => effect.payments.some((payment) => payment.member === member && payment.amount > 0);
 const sum = (amounts: readonly number[]) => amounts.reduce((total, amount) => total + amount, 0);
 
 /**
  * What the list should keep as Agathe under `keep`, given each effect and its day, computed by the core outside the app: the lines, and the
- * expenses among them added up, her share of them, what she paid of them and what she advanced for the others.
+ * heading over them, the expenses added up and her share of them.
  */
 function expected(keep: (effect: Effect, day: string) => boolean) {
   const kept = effects.filter(({ effect, day }) => keep(effect, day)).map(({ effect }) => effect);
   const spending = kept.filter((effect) => effect.countsAsSpending);
-  const paid = spending.filter((effect) => paidBy(effect));
   return {
     lines: kept.length,
-    count: spending.length,
-    total: sum(spending.map((effect) => effect.total)),
-    share: sum(spending.map(shareOf)),
-    paidCount: paid.length,
-    paid: sum(paid.map((effect) => paymentOf(effect))),
-    forOthers: sum(paid.map((effect) => Math.max(0, paymentOf(effect) - shareOf(effect)))),
+    heading: {
+      total: sum(spending.map((effect) => effect.total)),
+      count: spending.length,
+      share: sum(spending.map(shareOf)),
+      deletedAside: false,
+    },
   };
-}
-
-/** The figures over a filtered list, read back: its label, the large amount and the count in cents, then the small amount (« dont 2 264,25 € pour les autres »). */
-async function figures(page: Page) {
-  const [label = '', amount = '', count = '', detail = ''] = await page
-    .getByRole('group', { name: 'Chiffres de la liste' })
-    .locator('span')
-    .allTextContents();
-  return { label, amount: cents(amount), count: Number(count.replace(/\D/g, '')), detail: cents(detail) };
-}
-
-/** My balance as the line over the list says it, in cents, read from its name (« Je dois 99,10 € au groupe, voir les soldes »). */
-async function balanceLine(page: Page) {
-  const label = (await page.getByRole('link', { name: /, voir les soldes$/ }).getAttribute('aria-label')) ?? '';
-  const match = /^Je (dois (.+) au groupe|suis en positif de (.+)|suis à jour avec tout le monde), voir les soldes$/.exec(label);
-  if (match === null) {
-    throw new Error(`not the line of my balance: ${label}`);
-  }
-  const [, , owe, ahead] = match;
-  return owe === undefined ? (ahead === undefined ? 0 : cents(ahead)) : -cents(owe);
 }
 
 const lines = (page: Page) => page.getByRole('main').locator('a[href*="/operations/"]');
@@ -62,18 +41,18 @@ test('the filters narrow the demo group to the cent, from the pills then the she
   await openAs(page, token, 'Agathe');
 
   // Without a filter, my balance, the one of the balances tab, leading to it.
-  const balance = await balanceLine(page);
-  expect((await balances(page)).get('Agathe')).toBe(balance);
+  const balance = await readHeading(page);
+  expect({ kind: 'balance', balance: (await balances(page)).get('Agathe') }).toStrictEqual(balance);
   await openTab(page, 'Dépenses');
   await page.getByRole('link', { name: /, voir les soldes$/ }).click();
   await expect(page).toHaveURL(new RegExp(`${appUrl()}/g/${token}/soldes$`));
   await openTab(page, 'Dépenses');
 
-  // The criteria on people choose the figure first: my share under « Me concerne », what I paid with me as the payer, the total under both.
+  // The total and my share, whoever the filters name.
   await page.getByRole('button', { name: 'Me concerne' }).click();
   const mine = expected(involvesMe);
   await expect(lines(page)).toHaveCount(mine.lines);
-  expect(await figures(page)).toStrictEqual({ label: 'Ma part', amount: mine.share, count: mine.count, detail: mine.total });
+  expect(await readHeading(page)).toStrictEqual(mine.heading);
   await page.getByRole('button', { name: 'Filtres' }).click();
   const sheet = page.getByRole('dialog', { name: 'Filtres' });
   await sheet.getByRole('button', { name: 'Ajouter un payeur' }).click();
@@ -84,7 +63,7 @@ test('the filters narrow the demo group to the cent, from the pills then the she
   await expect(sheet).toBeHidden();
   const both = expected((effect) => involvesMe(effect) && paidBy(effect));
   await expect(lines(page)).toHaveCount(both.lines);
-  expect(await figures(page)).toStrictEqual({ label: 'Total', amount: both.total, count: both.count, detail: both.share });
+  expect(await readHeading(page)).toStrictEqual(both.heading);
 
   await page.getByRole('button', { name: 'Retirer les filtres' }).click();
   await page.getByRole('button', { name: 'Filtres' }).click();
@@ -95,7 +74,7 @@ test('the filters narrow the demo group to the cent, from the pills then the she
   await expect(sheet).toBeHidden();
   const paid = expected((effect) => paidBy(effect));
   await expect(lines(page)).toHaveCount(paid.lines);
-  expect(await figures(page)).toStrictEqual({ label: "J'ai payé", amount: paid.paid, count: paid.paidCount, detail: paid.forOthers });
+  expect(await readHeading(page)).toStrictEqual(paid.heading);
   await page.getByRole('button', { name: 'Retirer les filtres' }).click();
   await page.getByRole('button', { name: 'Me concerne' }).click();
   await expect(lines(page)).toHaveCount(mine.lines);
@@ -109,8 +88,7 @@ test('the filters narrow the demo group to the cent, from the pills then the she
   await sheet.getByRole('button', { name: new RegExp(`^Voir ${String(narrowed.lines)} (dépenses?|remboursements?|résultats)$`) }).click();
   await expect(sheet).toBeHidden();
   await expect(lines(page)).toHaveCount(narrowed.lines);
-  // Other payers than me: the total first.
-  expect(await figures(page)).toStrictEqual({ label: 'Total', amount: narrowed.total, count: narrowed.count, detail: narrowed.share });
+  expect(await readHeading(page)).toStrictEqual(narrowed.heading);
 
   // Kept while an expense is open, and back on the list.
   await lines(page).first().click();
@@ -128,12 +106,28 @@ test('the filters narrow the demo group to the cent, from the pills then the she
   await sheet.getByRole('button', { name: /^Voir / }).click();
   await expect(lines(page)).toHaveCount(narrowed.lines);
   await expect(page.getByText(/^\+\d$/)).toBeVisible();
+  // What the pill shows and what it counts make every filter set, nothing out of the pill, and no tag shown at the expense of the first one.
+  const pill = await page.getByRole('button', { name: /^Modifier les filtres :/ }).evaluate((button) => {
+    const tags = [...button.querySelectorAll('[data-tag]')];
+    const right = button.getBoundingClientRect().right;
+    const first = tags[0]?.firstElementChild;
+    return {
+      set: tags.length,
+      shown: tags.filter((tag) => tag.getClientRects().length > 0).length,
+      more: Number(/\+(\d)$/.exec(button.textContent)?.[1]),
+      whole: first !== null && first !== undefined && first.scrollWidth <= first.clientWidth,
+      inside: [...button.querySelectorAll('*')].every((part) => part.getBoundingClientRect().right <= right),
+    };
+  });
+  expect(pill.inside).toBe(true);
+  expect(pill.whole).toBe(true);
+  expect(pill.shown + pill.more).toBe(pill.set);
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page.getByText(/^\+\d$/)).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Retirer les filtres' }).click();
   await expect(page.getByRole('group', { name: 'Chiffres de la liste' })).toHaveCount(0);
-  expect(await balanceLine(page)).toBe(balance);
+  expect(await readHeading(page)).toStrictEqual(balance);
   await expect(page.getByRole('button', { name: 'Me concerne' })).toHaveAttribute('aria-pressed', 'false');
   expect(await lines(page).count()).toBeGreaterThan(narrowed.lines);
 });
@@ -146,12 +140,12 @@ test('the period narrows the demo group to the cent: « 30 jours », then days o
   const sheet = page.getByRole('dialog', { name: 'Filtres' });
   const period = sheet.getByRole('region', { name: 'Période' });
 
-  // Today and the 29 days before; a period alone chooses no figure, the total first.
+  // Today and the 29 days before.
   await period.getByRole('button', { name: '30 jours' }).click();
   const last30 = expected((_, day) => day >= '2026-10-31' && day <= '2026-11-29');
   expect(last30.lines).toBeGreaterThan(0);
   await expect(lines(page)).toHaveCount(last30.lines);
-  expect(await figures(page)).toStrictEqual({ label: 'Total', amount: last30.total, count: last30.count, detail: last30.share });
+  expect(await readHeading(page)).toStrictEqual(last30.heading);
 
   await period.getByRole('button', { name: 'Dates' }).click();
   const calendar = page.getByRole('dialog', { name: 'Choisir les dates' });
@@ -163,7 +157,7 @@ test('the period narrows the demo group to the cent: « 30 jours », then days o
   await expect(calendar).toBeHidden();
   const range = expected((_, day) => day >= '2026-10-15' && day <= '2026-11-10');
   await expect(lines(page)).toHaveCount(range.lines);
-  expect(await figures(page)).toStrictEqual({ label: 'Total', amount: range.total, count: range.count, detail: range.share });
+  expect(await readHeading(page)).toStrictEqual(range.heading);
   await expect(period.getByRole('button', { name: 'Dates : 15 oct. → 10 nov.' })).toHaveText('15 oct. → 10 nov.');
   await sheet.getByRole('button', { name: /^Voir / }).click();
   await expect(page.getByRole('button', { name: 'Modifier les filtres : Du 15 oct. au 10 nov.' })).toBeVisible();
@@ -181,12 +175,11 @@ test('the list starts from the last 12 months of the demo group, the older expen
   await expect(lines(page)).toHaveCount(recent.lines);
   // Not a filter set: the pills and my balance stay.
   await expect(page.getByRole('button', { name: 'Me concerne' })).toHaveAttribute('aria-pressed', 'false');
-  expect(await balanceLine(page)).toBe((await balances(page)).get('Agathe'));
+  const heading = await readHeading(page);
+  expect({ kind: 'balance', balance: (await balances(page)).get('Agathe') }).toStrictEqual(heading);
   await openTab(page, 'Dépenses');
   const end = page.getByRole('button', { name: /plus ancienne/ });
-  await expect(end).toHaveText(
-    `${String(older.lines)} dépense${older.lines > 1 ? 's plus anciennes' : ' plus ancienne'}avant le 30 novembre 2025Afficher`,
-  );
+  await expect(end).toHaveText(`${String(older.lines)} dépense${older.lines > 1 ? 's plus anciennes' : ' plus ancienne'}Afficher`);
 
   await end.click();
   await expect(lines(page)).toHaveCount(recent.lines + older.lines);

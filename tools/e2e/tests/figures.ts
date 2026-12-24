@@ -28,15 +28,9 @@ function percent(text: string, after = ''): number | 'under1' {
   return number(text, String.raw`(\d+)\s%${after}`);
 }
 
-const DETAILS: Readonly<Record<string, string>> = {
-  'Ma part': `(${AMOUNT}) au total`,
-  "J'ai payé": `dont (${AMOUNT}) pour les autres`,
-  Total: `ma part (${AMOUNT})`,
-};
-
 /**
- * The heading of the list read back in one snapshot: my balance from the name of its line (« Je dois 99,10 € au groupe, voir les soldes »), or the
- * figures of a filtered list, the large amount, the count of expenses and the detail the label calls for, in cents.
+ * The heading of the list read back in one snapshot: my balance from the name of its line (« Je dois 99,10 €, voir les soldes »), or over a
+ * filtered list « Total · 21 dépenses » (« , hors supprimées » after it) and « Ma part », each with its amount, in cents.
  */
 export async function readHeading(page: Page): Promise<ReferenceHeading | undefined> {
   const read = await page.evaluate(() => {
@@ -48,18 +42,19 @@ export async function readHeading(page: Page): Promise<ReferenceHeading | undefi
     };
   });
   if (read.balance !== undefined) {
-    if (read.balance === 'Je suis à jour avec tout le monde, voir les soldes') {
+    if (read.balance === 'Je suis à jour, voir les soldes') {
       return { kind: 'balance', balance: 0 };
     }
-    const [owe = '', ahead = ''] = parts(`Je (?:dois (${AMOUNT}) au groupe|suis en positif de (${AMOUNT})), voir les soldes`, read.balance);
+    const [owe = '', ahead = ''] = parts(`(?:Je dois (${AMOUNT})|On me doit (${AMOUNT})), voir les soldes`, read.balance);
     return { kind: 'balance', balance: owe === '' ? cents(ahead) : -cents(owe) };
   }
   if (read.figures === undefined) {
     return undefined;
   }
-  const [label = '', large = '', count = '', detail = ''] = read.figures;
-  const details = DETAILS[label.replace(/, hors supprimées$/, '')] ?? 'no detail';
-  return { label, amount: amount(large), count: number(count, `(${NUMBER}) dépenses?`), detail: amount(detail, details) };
+  const [label = '', total = '', shareLabel = '', share = ''] = read.figures;
+  const [count = '', aside = ''] = parts(`Total · (${NUMBER}) dépenses?(, hors supprimées)?`, label);
+  parts('Ma part', shareLabel);
+  return { total: amount(total), count: number(count), share: amount(share), deletedAside: aside !== '' };
 }
 
 /** What `readStats` reads of the statistics tab, amounts in cents. */

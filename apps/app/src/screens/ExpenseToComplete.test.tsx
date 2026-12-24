@@ -73,11 +73,11 @@ const page = () => plain(document.body);
 
 describe('an expense to complete in the list', () => {
   it.each([
-    ['I miss something', { m1: 1_000 }, {}, 'Je doiscompléter'],
-    ['something is left though nobody is missing', { m1: 1_000, m2: 1_000 }, {}, 'Je doiscompléter'],
+    ['I miss something', { m1: 1_000 }, {}, 'À compléter'],
+    ['something is left though nobody is missing', { m1: 1_000, m2: 1_000 }, {}, 'À compléter'],
     ['the others miss something', { m2: 1_000 }, {}, 'En attente des autres'],
     ['I paid without taking part in it', { m1: 1_000 }, { payer: 'm2', participants: ['m1', 'm3'] }, 'En attente des autres'],
-    ['it leaves me out', { m1: 1_000 }, { participants: ['m1', 'm3'] }, 'Pas concerné à compléter'],
+    ['it leaves me out', { m1: 1_000 }, { participants: ['m1', 'm3'] }, 'Pas concerné, à compléter'],
   ])('says on its line what it expects when %s, after what was paid', async (_, lines, entry, words) => {
     await open('/', [bar(lines, entry)]);
     expect(line(/^Bar/)).toMatch(new RegExp(`60,00 €${words}$`));
@@ -96,7 +96,7 @@ describe('an expense to complete in the list', () => {
     const { user } = await open('/', versions(bar({ m1: 1_000 }), gone()));
     await user.click(screen.getByRole('button', { name: /^Filtres/ }));
     await user.click(screen.getByRole('button', { name: 'Seules' }));
-    expect(line(/^Bar/)).toMatch(/Supprimée$/);
+    expect(line(/^Bar/)).toMatch(/^BarSupprimée/);
     expect(within(screen.getByRole('link', { name: /^Bar/ })).queryByText('?')).toBeNull();
   });
 
@@ -106,40 +106,41 @@ describe('an expense to complete in the list', () => {
     await user.type(screen.getByRole('searchbox'), title);
   };
 
-  it('is said after the expenses the heading counts, whose figures stay as without it', async () => {
+  it('leaves the figures of the heading as they are without it', async () => {
     const { user } = await open('/', []);
     await user.click(screen.getByRole('button', { name: /Me concerne/ }));
-    const [label, share, count = '', total] = figures();
+    const without = figures();
     cleanup();
     const { user: later } = await open('/', [bar({ m1: 1_000 })]);
     await later.click(screen.getByRole('button', { name: /Me concerne/ }));
-    expect(figures()).toStrictEqual([label, share, `${count}, et 1 à compléter`, total]);
+    expect(screen.getByRole('link', { name: /^Bar/ })).toBeDefined();
+    expect(figures()).toStrictEqual(without);
   });
 
-  it('has a heading of its own over expenses to complete alone, with how many expect me', async () => {
+  it('is added up over expenses to complete alone, without my share', async () => {
     const others = bar({}, { participants: ['m1', 'm3'], total: 1_005 }, { id: 'op-other', title: 'Bar sans moi' });
     const { user } = await open('/', [bar({ m1: 1_000 }), others, refund()]);
     await search(user, 'bar');
-    expect(figures()).toStrictEqual(['Pas encore dans les soldes', '70,05 €', '2 dépenses', 'je dois en compléter 1']);
+    expect(figures()).toStrictEqual(['Total · 2 dépenses', '70,05 €']);
     await user.type(screen.getByRole('searchbox'), ' sans');
-    expect(figures()).toStrictEqual(['Pas encore dans les soldes', '10,05 €', '1 dépense']);
+    expect(figures()).toStrictEqual(['Total · 1 dépense', '10,05 €']);
     cleanup();
     const { user: alone } = await open('/', [bar({ m1: 1_000 })]);
     await search(alone, 'bar');
-    expect(figures()).toStrictEqual(['Pas encore dans les soldes', '60,00 €', '1 dépense', 'je dois la compléter']);
+    expect(figures()).toStrictEqual(['Total · 1 dépense', '60,00 €']);
   });
 
-  it('is said once, on a line of its own, after the reimbursements and the incomes', async () => {
+  it('is not said with the reimbursements and the incomes, each on its own line', async () => {
     const back = change({ id: 'op-back', date: '2026-12-09', title: 'Bar rendu', kind: 'reimbursement', payer: 'm1', lines: [['m2', 500]] });
     const gift = change({ id: 'op-gift', date: '2026-12-09', title: 'Bar offert', kind: 'income', payer: 'm1', lines: [['m2', 700]] });
     const { user } = await open('/', [bar({ m1: 1_000 }), back]);
     await search(user, 'bar');
-    expect(figures()).toStrictEqual(['Remboursements', '5,00 €', '1 remboursement', 'et 1 dépense à compléter']);
+    expect(figures()).toStrictEqual(['Total · 1 remboursement', '5,00 €']);
     cleanup();
     const second = bar({ m1: 1_000 }, {}, { id: 'op-second' });
     const { user: both } = await open('/', [bar({ m1: 1_000 }), second, back, gift]);
     await search(both, 'bar');
-    expect(figures()).toStrictEqual(['Remboursements', '5,00 €', '1 remboursement', 'Revenus', '7,00 €', '1 revenu', 'et 2 dépenses à compléter']);
+    expect(figures()).toStrictEqual(['Total · 1 remboursement', '5,00 €', 'Total · 1 revenu', '7,00 €']);
   });
 
   it('is kept by « Me concerne », its result counted as a line', async () => {
@@ -210,7 +211,7 @@ describe('the filter « À compléter »', () => {
     const { user } = await open('/', group());
     expect(pill().getAttribute('aria-label')).toBe('À compléter, 4 dépenses');
     expect(pill().textContent).toBe('À compléter4');
-    expect(plain(banner() ?? document.body)).toMatch(/Je dois compléter 2 dépenses.*Pizzas, Bar$/);
+    expect(plain(banner() ?? document.body)).toBe('Je dois compléter 2 dépenses');
     await user.click(banner() ?? document.body);
     expect(banner()).toBeNull();
     expect([concerned(), pill()].map((one) => one.getAttribute('aria-pressed'))).toStrictEqual(['true', 'true']);
@@ -218,7 +219,7 @@ describe('the filter « À compléter »', () => {
     // The number would count more than what the two keep together.
     expect(pill().textContent).toBe('À compléter');
     expect(pill().getAttribute('aria-label')).toBeNull();
-    expect(figures()).toStrictEqual(['Pas encore dans les soldes', '186,18 €', '3 dépenses', 'je dois en compléter 2']);
+    expect(figures()).toStrictEqual(['Total · 3 dépenses', '186,18 €']);
     expect(groups()).toStrictEqual([
       ['Je dois compléter · 2', 'Pizzas', 'Bar'],
       ['En attente des autres · 1', 'Burgers'],
@@ -228,7 +229,7 @@ describe('the filter « À compléter »', () => {
   it('keeps those of the whole group alone, each line saying its day, and gives the list back', async () => {
     const { user } = await open('/', group());
     await user.click(pill());
-    expect(figures()).toStrictEqual(['Pas encore dans les soldes', '233,05 €', '4 dépenses', 'je dois en compléter 2']);
+    expect(figures()).toStrictEqual(['Total · 4 dépenses', '233,05 €']);
     expect(groups()).toStrictEqual([
       ['Je dois compléter · 2', 'Pizzas', 'Bar'],
       ['En attente des autres · 2', 'Burgers', 'Tacos'],
@@ -248,21 +249,21 @@ describe('the filter « À compléter »', () => {
     const { user } = await open('/', group());
     await user.click(banner() ?? document.body);
     await user.click(pill());
-    // « Me concerne » alone: the banner is back.
-    expect(figures()[0]).toBe('Ma part');
-    expect(banner()).not.toBeNull();
+    // « Me concerne » alone: the figures of a filtered list, the banner only over the whole one.
+    expect(figures()).toContain('Ma part');
+    expect(banner()).toBeNull();
     await user.click(pill());
     await user.click(concerned());
-    expect(figures().slice(0, 3)).toStrictEqual(['Pas encore dans les soldes', '233,05 €', '4 dépenses']);
+    expect(figures()).toStrictEqual(['Total · 4 dépenses', '233,05 €']);
   });
 
-  it('has no banner when nothing expects me nor under a criterion of the sheet, its summary naming the filter', async () => {
+  it('has no banner when nothing expects me nor under a filter, its summary naming the filter', async () => {
     await open('/', [bar({ m2: 1_000 })]);
     expect(banner()).toBeNull();
     expect(pill().getAttribute('aria-label')).toBe('À compléter, 1 dépense');
     cleanup();
     const { user } = await open('/', [bar({ m1: 1_000 })]);
-    expect(plain(banner() ?? document.body)).toMatch(/Je dois compléter 1 dépense.*Bar$/);
+    expect(plain(banner() ?? document.body)).toBe('Je dois compléter 1 dépense');
     await user.click(pill());
     await user.click(screen.getByRole('button', { name: 'Filtres' }));
     await user.type(screen.getByRole('searchbox'), 'bar');
