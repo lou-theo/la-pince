@@ -188,7 +188,7 @@ Tests : `App.test.tsx` (bandeau, grille, aucune couleur de « qui je suis », po
 
 Repères : `src/screens/NewGroup.tsx`, `src/model/newGroup.ts`, `src/screens/arrivals.ts`, `src/screens/InviteSheet.tsx` ; `drawGroupToken` du cœur.
 
-L'app crée un groupe depuis « Nouveau groupe » (`/nouveau-groupe`, ouvert par « Créer un groupe » de la page de base) : bouton d'icône à gauche du nom, à sa hauteur et sans libellé, qui ouvre la feuille d'emoji sur les seuls emoji de Unicode ; « Nom du groupe », « Ton prénom », puis « Avec qui ? », un prénom par étiquette, ajouté par « + » ou Entrée, retiré par sa croix (décision [Plusieurs groupes par téléphone](../decisions/plusieurs-groupes.md), point j).
+L'app crée un groupe depuis « Nouveau groupe » (`/nouveau-groupe`, ouvert par « Créer un groupe » de la page de base) : bouton d'icône à gauche du nom, à sa hauteur et sans libellé, qui ouvre la feuille d'emoji sur les seuls emoji de Unicode ; « Nom du groupe », « Ton prénom », puis « Avec qui ? », un prénom par ligne, ajouté par « + » ou Entrée, retiré par sa croix (décision [Plusieurs groupes par téléphone](../decisions/plusieurs-groupes.md), point j).
 
 Un prénom tapé dans « Avec qui ? » sans « + » compte à la création. « Créer le groupe » reste grisé tant que le nom ou mon prénom manque ; `newGroupOf` refuse avant l'envoi deux prénoms égaux par `memberNameKey`, le mien compris, plus de `MAX_GROUP_MEMBERS` membres et tout texte que `newGroupSchema` refuse, le message sous le formulaire.
 

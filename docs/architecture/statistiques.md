@@ -100,9 +100,9 @@ Toucher : une zone `role="slider"` couvre la courbe (`useChartSelection('balance
 
 Le lien d'un jour passe par `linkFilter(…, 'all')` (section « Toucher les graphiques »).
 
-La ligne de lecture garde la hauteur du lien (1,5 rem), qu'il soit là ou non et avant le premier toucher, et tient sur une ligne à toute largeur (`oneLine`), le texte du jour coupé par des points de suspension plutôt que le lien passé dessous : la courbe ne bouge pas sous le doigt qui glisse sur des jours avec et sans opérations.
+La ligne de lecture garde une même hauteur (2,5 rem), que son lien soit là ou non et avant le premier toucher, et tient sur une ligne à toute largeur (`.touchedReading`), le texte du jour coupé par des points de suspension plutôt que le lien passé dessous : la courbe ne bouge pas sous le doigt qui glisse sur des jours avec et sans opérations.
 
-Lecteurs d'écran : le SVG est caché ; chaque ligne dit le sens en mots (`balanceWords`, « Moi, doit, 330,57 € », comme l'écran Soldes), dans une zone `aria-live` avec la ligne de lecture ; la zone du toucher, curseur, dit le jour lu (`aria-valuetext`) ; un tableau masqué (`StatsTable`) donne une ligne par sommet et une colonne par courbe, montant signé au centime, celui que relit le test de bout en bout.
+Lecteurs d'écran : le SVG est caché ; chaque ligne dit le sens en mots (`balanceWords`, « Moi, doit, 330,57 € », comme l'écran Soldes), dans une zone `aria-live` à part de celle de la ligne de lecture ; la zone du toucher, curseur, dit le jour lu (`aria-valuetext`) ; un tableau masqué (`StatsTable`) donne une ligne par sommet et une colonne par courbe, montant signé au centime, celui que relit le test de bout en bout.
 
 ## Les soldes, semaine par semaine
 

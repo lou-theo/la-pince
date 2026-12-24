@@ -200,15 +200,15 @@ L'en-tête d'un type porte « … » (« Réglages du type Catégorie »), un li
 
 `/moi/groupe/etiquettes/:id` (`GroupTagDetail`), écran plein à sa propre barre comme la liste (`chromeOf`), dont le retour mène à la liste dépliée sur le type de l'étiquette (`?type=`), les archivées repliées.
 
-Dans le bandeau, le nom renommé par le crayon (`BandRename`, qui pose `RenameField` dans la barre de l'écran, le champ ouvert sur une seconde ligne), un nom pris dans le type, archivée comprise, se disant sous le champ avant tout envoi par le message de l'ajout (`nameTakenBy`) ; un refus du serveur se dit au même endroit par `tagErrorMessage`, le texte tapé restant.
+Dans le bandeau, le nom renommé par le crayon (`BandRename`, qui pose `RenameField` dans la barre de l'écran, le champ ouvert sur une seconde ligne, un nom long allant à la ligne au lieu d'être coupé), un nom pris dans le type, archivée comprise, se disant sous le champ avant tout envoi par le message de l'ajout (`nameTakenBy`) ; un refus du serveur se dit au même endroit par `tagErrorMessage`, le texte tapé restant.
 
-Dessous, le nom du type dans sa couleur forte, puis « · N dépenses » ou « · pas encore utilisée », précédé de « archivée » pour une archivée ; le compte est celui de la liste (`tagUses`).
+Dessous, le nom du type dans sa couleur forte, puis « · N dépenses » ou « · pas encore utilisée », ou pour une archivée « · archivée · N dépenses », « · archivée » seul sans dépense ; le compte est celui de la liste (`tagUses`).
 
 Les mots-clés s'enregistrent un changement à la fois, comme ceux d'un emoji du groupe ([Emoji ouvert](emoji.md#emoji-ouvert)), par le même composant (`SavedKeywords`), avec l'aide « Un titre qui les contient la propose. ».
 
 « Archiver l'étiquette » (« plus proposée ; ses dépenses la gardent ») devient « Désarchiver l'étiquette » (« de nouveau proposée à la saisie ») sur une archivée ; l'envoi part aussitôt, sans confirmation, et un refus se dit au-dessus des commandes.
 
-« Supprimer l'étiquette » dit sous son titre combien de dépenses la perdront, puis ouvre une question : une simple confirmation pour une étiquette qu'aucune dépense ne porte ; sinon « Elle sera retirée de ces N dépenses. Les montants ne changent pas. » et ces dépenses par leur titre et leur jour, les plus récentes d'abord, comptées comme la liste.
+« Supprimer l'étiquette » ouvre une question : une simple confirmation pour une étiquette qu'aucune dépense ne porte ; sinon « Elle sera retirée de ces N dépenses. Les montants ne changent pas. » et ces dépenses par leur titre et leur jour, les plus récentes d'abord, comptées comme la liste.
 
 La question reste ouverte pendant l'envoi, le fond et Échap ne la fermant pas, et y dit un refus ; un navigateur qui la ferme quand même (un second Échap sous Chromium) n'y laisse pas de refus pour sa prochaine ouverture.
 
@@ -236,9 +236,7 @@ Les autres types sont posés au-dessus de la barre, à leur teinte, par une peti
 
 « Aperçu » montre une étiquette du type, la première de ses étiquettes non archivées ou son nom, dans ses trois états (`TagChip` : choisie d'office, proposée, choisie par moi), en lecture seule (`inert`).
 
-« Supprimer le type » dit sous son titre ses étiquettes, archivées comprises, et les dépenses qui en portent une (`expensesOfType`, comptées comme `tagUses`) : « 4 étiquettes, 47 dépenses », « aucune étiquette, aucune dépense ».
-
-Sa question nomme ce qui part : « Ses N étiquettes seront retirées des M dépenses. Les montants ne changent pas. », les variantes d'une étiquette, d'aucune dépense ou d'un type vide, puis les étiquettes par nom (`TagLabel`) ; pour le dernier type, elle ajoute « La section Étiquettes disparaît de la saisie. ».
+« Supprimer le type » ouvre une question qui nomme ce qui part, étiquettes archivées et dépenses qui en portent une comprises (`expensesOfType`, comptées comme `tagUses`) : « Ses N étiquettes seront retirées des M dépenses. Les montants ne changent pas. », les variantes d'une étiquette, d'aucune dépense ou d'un type vide, puis les étiquettes par nom (`TagLabel`) ; pour le dernier type, elle ajoute « La section Étiquettes disparaît de la saisie. ».
 
 La question est celle d'une étiquette (`DeleteQuestion`, feuille du bas sur `ConfirmSheet`) : ouverte pendant l'envoi, refus dit dedans ; une fois le type parti, l'écran revient à la liste, réponse perdue comprise ; un type supprimé ailleurs, ou inconnu, montre « Ce type a été supprimé. » et un lien vers la liste.
 

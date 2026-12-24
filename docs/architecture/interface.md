@@ -72,7 +72,7 @@ Le relief dit ce qui se touche : une ombre dure sous le bouton, haute de `--lift
 
 `shapes.module.css` et `sheet.module.css` posent leurs règles dans une couche CSS (`@layer reset, shapes`), et la remise à zéro des boutons de `global.css` dans celle d'en dessous : une règle d'un écran, hors de toute couche, l'emporte donc sur la forme commune quel que soit l'ordre des modules dans la feuille. Une règle hors couche sur `button` ou `input` écraserait ces formes.
 
-Entre deux modules d'écran, une règle qui en surcharge une autre vit dans le même CSS module qu'elle, écrite après elle (par `composes`, comme `.oneLine` sur `.reading` dans `Statistics.module.css`) : à spécificité égale, la dernière règle de la feuille gagne, et l'ordre des modules dans la feuille suit celui où le code les importe, que rien ne fixe ; une surcharge posée dans le module d'un autre écran, même après un `composes: x from './Autre.module.css'`, peut rester sans effet dans l'app construite.
+Entre deux modules d'écran, une règle qui en surcharge une autre vit dans le même CSS module qu'elle, écrite après elle (par `composes`, comme `.touchedReading` sur `.reading` dans `BalanceCurves.module.css`) : à spécificité égale, la dernière règle de la feuille gagne, et l'ordre des modules dans la feuille suit celui où le code les importe, que rien ne fixe ; une surcharge posée dans le module d'un autre écran, même après un `composes: x from './Autre.module.css'`, peut rester sans effet dans l'app construite.
 
 « + Ajouter » est dans le menu du bas (`BottomNav.tsx`), donc sur chaque écran qui a ce menu, sous le nom accessible « Ajouter une dépense » ; il passe l'écran d'où il part à la saisie, dont la croix y ramène ([saisie.md](saisie.md)).
 
