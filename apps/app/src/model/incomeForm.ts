@@ -275,6 +275,7 @@ export function operationFormReducer(state: FormState, action: OperationFormActi
           ...income,
           payerTouched: income.payerTouched || PAYER_ACTIONS.has(action.type),
           splitTouched: income.splitTouched || SPLIT_ACTIONS.has(action.type),
+          raised: action.type === 'amount' ? undefined : income.raised,
         },
       };
 }
@@ -290,7 +291,7 @@ function incomeReducer(state: FormState, income: IncomeDraft, action: IncomeActi
       return {
         ...state,
         ...equalSplit({ ...state, amount: receivedAmount(state) }),
-        income: { ...income, follows: true, splitTouched: false, kept: undefined },
+        income: { ...income, follows: true, splitTouched: false, kept: undefined, raised: undefined },
       };
     case 'ownSplit':
       return {

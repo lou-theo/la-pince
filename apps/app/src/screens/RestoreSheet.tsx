@@ -261,6 +261,7 @@ function Content({
   const back = target.deleted && target.latest;
   const changes = back ? [] : diff.changes;
   const badges = shareBadges(diff, kind);
+  const moved = ({ before, after }: Restoration['diff']['myShare']) => before !== after;
   const consequences = consequencesText(view, target, refunds);
   const text =
     consequences.length > 0 || badges.length > 0
@@ -285,7 +286,15 @@ function Content({
       {changes.length === 0 ? null : (
         <div className={styles.changes}>
           {changes.map((change) => (
-            <FieldDiff key={change.field} view={view} change={change} kind={kind} entered={target.entered} oneLine mineSaid={badges.length > 0} />
+            <FieldDiff
+              key={change.field}
+              view={view}
+              change={change}
+              kind={kind}
+              entered={target.entered}
+              oneLine
+              mineSaid={moved(change.field === 'payers' ? diff.myPayment : diff.myShare)}
+            />
           ))}
         </div>
       )}

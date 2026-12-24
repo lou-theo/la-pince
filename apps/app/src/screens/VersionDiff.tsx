@@ -87,7 +87,7 @@ function Becomes({ before, struck = false }: { readonly before: ReactNode; reado
 /**
  * One field a version changed, unfolded: the former value struck and the new one, the amounts of each member, the separate amounts; `entered`, how
  * the split reads with an expense to complete on either side. `oneLine`, on the sheet that restores a version: a value on the line of its field;
- * `mineSaid`, figures above say my share, which then has no line.
+ * `mineSaid`, a figure above says what I paid or my share, which then has no line.
  */
 export function FieldDiff({
   view,

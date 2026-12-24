@@ -412,6 +412,29 @@ describe('restoring a deleted operation', () => {
     expect(within(renamed).getByText('Le titre')).toBeDefined();
   });
 
+  it('keeps my line in a field no figure says: an income I received since, whose share alone comes back', async () => {
+    const base = {
+      id: 'op-back',
+      date: '2026-11-28',
+      title: 'Rendu',
+      author: 'm1',
+      kind: 'income' as const,
+      lines: [
+        ['m2', 500],
+        ['m1', 500],
+      ] as const,
+    };
+    const added = change({ ...base, payer: 'm1' });
+    const { createdSeq } = added;
+    const more = [added, change({ ...base, payer: 'm2', createdSeq }), change({ ...base, payer: 'm2', deleted: true, createdSeq })];
+    const { user } = await openAsBruno(nextToken(), '/operations/op-back/historique', { more });
+    await user.click(screen.getByRole('button', { name: /^Alice.* Version 1/ }));
+    await user.click(screen.getByRole('button', { name: 'Restaurer la version 1' }));
+    const sheet = screen.getByRole('dialog', { name: 'Restaurer la version 1 ?' });
+    expect(figures(sheet)).toStrictEqual(['Ma part0,00 € devient 5,00 €']);
+    expect(within(sheet).getAllByRole('listitem').map(spokenText)).toStrictEqual(expect.arrayContaining([expect.stringMatching(/^Moi/)]));
+  });
+
   it('brings back a reimbursement of the import, what I received from 0', async () => {
     const imported = change({ id: 'op-back', date: '2026-11-07', title: 'Rendu', payer: 'm3', lines: [['m2', 500]], kind: 'reimbursement' });
     const deleted = change({ id: 'op-back', date: '2026-11-07', title: 'Rendu', author: 'm1', deleted: true, createdSeq: imported.createdSeq });

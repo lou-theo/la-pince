@@ -211,7 +211,13 @@ describe('what the first step adds', () => {
     const raised = act({ type: 'memberAmount', member: bruno, value: '6,66' });
     expect(raised.amount).toBe('13,33');
     expect(written(addedEqually(raised))).toMatchObject({ entry: { version: 1, total: 500 } });
-    expect(written(addedEqually(act(amount('6'))))).toMatchObject({ entry: { version: 1, total: 600 } });
+    // The same amount again too, once typed.
+    for (const [typedAgain, total] of [
+      ['6', 600],
+      ['13,33', 1_333],
+    ] as const) {
+      expect(written(addedEqually(act(amount(typedAgain))))).toMatchObject({ entry: { version: 1, total } });
+    }
   });
 
   it('shares the sum of the amounts typed for all while the amount is left empty, and waits for one otherwise', () => {
