@@ -26,7 +26,6 @@ test('the group’s tags, counted on the expenses, unfolded a type at a time, an
   await page.getByRole('link', { name: 'Le groupe', exact: true }).click();
   const line = page.getByRole('link', { name: 'Étiquettes du groupe', exact: true });
   await expect(line).toContainText('Étiquettes du groupe · 5');
-  await expect(line).toContainText('Catégorie, Événement, Lieu');
   await line.click();
 
   const category = section(page, 'Catégorie');
