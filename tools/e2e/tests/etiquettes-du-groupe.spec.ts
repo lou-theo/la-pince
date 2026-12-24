@@ -41,14 +41,14 @@ test('the group’s tags, counted on the expenses, unfolded a type at a time, an
   await section(page, 'Lieu').getByRole('button', { name: 'Ajouter une étiquette dans Lieu' }).click();
   await fillField(page.getByRole('textbox', { name: 'Nom de la nouvelle étiquette' }), 'Plage');
   await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
-  await expect(section(page, 'Lieu').getByRole('listitem')).toHaveText(['Lac d’Annecy1 dépense', 'Plagepas encore utilisée']);
+  await expect(section(page, 'Lieu').getByRole('listitem')).toHaveText(['Lac d’Annecy1 dépense', 'Plage']);
 
   const other = await browser.newContext();
   const second = await other.newPage();
   await openAs(second, token, 'Basile');
   await openTags(second, 'Basile');
   await second.getByRole('searchbox', { name: 'Chercher une étiquette' }).fill('pla');
-  await expect(section(second, 'Lieu').getByRole('listitem')).toHaveText(['Plagepas encore utilisée']);
+  await expect(section(second, 'Lieu').getByRole('listitem')).toHaveText(['Plage']);
 
   await section(second, 'Lieu')
     .getByRole('link', { name: /^Plage/ })
@@ -110,7 +110,6 @@ test('a type added with its color, its hue changed by the keys and read by anoth
   await openTags(second, 'Basile');
   await second.getByRole('link', { name: 'Réglages du type Voyage' }).click();
   await expect(second.getByRole('slider', { name: 'Couleur' })).toHaveValue('101');
-  await expect(second.getByText('aucune étiquette, aucune dépense')).toBeVisible();
   await second.getByRole('button', { name: /^Supprimer le type/ }).click();
   await expect(second.getByRole('dialog')).toContainText("Il n'a aucune étiquette.");
   await second.getByRole('dialog').getByRole('button', { name: 'Supprimer le type', exact: true }).click();

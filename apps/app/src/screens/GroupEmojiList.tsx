@@ -15,10 +15,10 @@ import { BackBar } from './Layout.tsx';
 import me from './Me.module.css';
 import type { GroupView } from './view.ts';
 
-/** How an emoji is used, as its line says it: « pas encore utilisé », « 3 dépenses », « icône du groupe », « 1 dépense et icône du groupe ». */
-export function describeUse({ expenses, icon }: EmojiUse): string {
+/** How an emoji is used, as its line says it: « 3 dépenses », « icône du groupe », « 1 dépense et icône du groupe », nothing for one not used yet. */
+export function describeUse({ expenses, icon }: EmojiUse): string | undefined {
   if (expenses === 0) {
-    return icon ? m.group_emoji_icon() : m.group_emoji_unused();
+    return icon ? m.group_emoji_icon() : undefined;
   }
   const counted = expenses === 1 ? m.group_emoji_expenses_one() : m.group_emoji_expenses({ count: String(expenses) });
   return icon ? m.group_emoji_and_icon({ expenses: counted }) : counted;
@@ -78,24 +78,22 @@ export function GroupEmojiList({ view }: { readonly view: GroupView }): ReactNod
               }}
             />
           </div>
-          <section className={me.section} aria-labelledby={countId}>
-            <h2 id={countId} className={me.sectionTitle}>
+          <section className={styles.found} aria-labelledby={countId}>
+            <h2 id={countId} className={styles.count}>
               {shown.length === 1 ? m.group_emoji_count_one() : m.group_emoji_count({ count: String(shown.length) })}
             </h2>
             {shown.length === 0 ? (
               <p className={layout.muted}>{m.emoji_none_found({ query: query.trim() })}</p>
             ) : (
-              <ul className={me.card}>
+              <ul className={styles.lines}>
                 {shown.map((emoji) => (
                   <li key={emoji.id}>
                     <Link className={styles.line} href={`/moi/groupe/emoji/${encodeURIComponent(emoji.id)}`}>
                       <span className={styles.image}>
                         <EmojiGlyph emoji={{ group: emoji.id }} view={view} />
                       </span>
-                      <span className={styles.text}>
-                        <span className={styles.name}>{emoji.name}</span>
-                        <span className={styles.use}>{describeUse(emojiUseOf(uses, emoji.id))}</span>
-                      </span>
+                      <span className={styles.name}>{emoji.name}</span>
+                      <span className={styles.use}>{describeUse(emojiUseOf(uses, emoji.id))}</span>
                       <Chevron />
                     </Link>
                   </li>

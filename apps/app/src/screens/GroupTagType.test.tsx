@@ -80,7 +80,6 @@ describe('the settings of a type', () => {
     expect(screen.getByText('Catégorie')).toBeDefined();
     // Its looks are named by its first tag.
     expect(screen.getAllByText('Montagne')).toHaveLength(3);
-    expect(screen.getByText('1 étiquette, 1 dépense')).toBeDefined();
     await user.click(screen.getByRole('link', { name: 'Retour aux étiquettes du groupe' }));
     expect(at(location)).toBe('/moi/groupe/etiquettes?type=place');
     expect(screen.getByRole('button', { name: /^Lieu/ }).getAttribute('aria-expanded')).toBe('true');
@@ -91,7 +90,7 @@ describe('the settings of a type', () => {
     await user.click(screen.getByRole('button', { name: 'Renommer le type « Lieu »' }));
     const field = screen.getByRole('textbox', { name: 'Nom du type' });
     fireEvent.change(field, { target: { value: 'CATEGORIE' } });
-    expect(screen.getByRole('alert').textContent).toBe('Déjà pris par « Catégorie » (majuscules et accents ne comptent pas).');
+    expect(screen.getByRole('alert').textContent).toBe('Déjà pris par « Catégorie ».');
     await user.click(screen.getByRole('button', { name: 'Valider' }));
     expect(sent).toStrictEqual([]);
     fireEvent.change(field, { target: { value: 'Ville' } });
@@ -178,7 +177,6 @@ describe('the settings of a type', () => {
 describe('the deletion of a type', () => {
   it('names its tags, archived ones included, and the expenses that lose them, then goes back to the list', async () => {
     const { user, sent, location } = await open('/moi/groupe/etiquettes/types/category');
-    expect(screen.getByText('3 étiquettes, 3 dépenses')).toBeDefined();
     await user.click(screen.getByRole('button', { name: /^Supprimer le type/ }));
     expect(within(deleteDialog()).getByText('Ses 3 étiquettes seront retirées des 3 dépenses. Les montants ne changent pas.')).toBeDefined();
     expect(
@@ -213,13 +211,11 @@ describe('the deletion of a type', () => {
       tags: [...(testTaggedGroup.tags ?? []), tag('t-party', 'event', 'Fête'), tag('t-wedding', 'event', 'Mariage')],
     });
     const { user, location } = await open('/moi/groupe/etiquettes/types/event', { group });
-    expect(screen.getByText('2 étiquettes, aucune dépense')).toBeDefined();
     await user.click(screen.getByRole('button', { name: /^Supprimer le type/ }));
     expect(within(deleteDialog()).getByText('Ses 2 étiquettes seront supprimées ; aucune dépense ne les porte.')).toBeDefined();
     await user.click(within(deleteDialog()).getByRole('button', { name: 'Annuler' }));
     location.navigate(`/g/${token}/moi/groupe/etiquettes/types/trip`);
     await screen.findByRole('heading', { level: 1, name: 'Voyage' });
-    expect(screen.getByText('aucune étiquette, aucune dépense')).toBeDefined();
     await user.click(screen.getByRole('button', { name: /^Supprimer le type/ }));
     expect(within(deleteDialog()).getByText("Il n'a aucune étiquette.")).toBeDefined();
     expect(within(deleteDialog()).queryByRole('list')).toBeNull();
@@ -273,7 +269,7 @@ describe('a new type', () => {
     const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Créer le type' });
     expect(create.disabled).toBe(true);
     await user.type(name, 'lieu');
-    expect(screen.getByRole('alert').textContent).toBe('Déjà pris par « Lieu » (majuscules et accents ne comptent pas).');
+    expect(screen.getByRole('alert').textContent).toBe('Déjà pris par « Lieu ».');
     expect(create.disabled).toBe(true);
     await user.clear(name);
     await user.type(name, ' Événement ');

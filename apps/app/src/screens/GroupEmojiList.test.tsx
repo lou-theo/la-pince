@@ -81,7 +81,7 @@ describe('the screen of the emoji of the group', () => {
       'canard de bainicône du groupe',
       'Le boulet1 dépense',
       'Tête de chef3 dépenses',
-      'Un nom long qui passe sur deux lignes au moinspas encore utilisé',
+      'Un nom long qui passe sur deux lignes au moins',
     ]);
   });
 

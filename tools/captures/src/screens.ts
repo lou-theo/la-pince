@@ -3295,6 +3295,15 @@ export const screens: readonly Screen[] = [
       await settle(page);
     }),
   },
+  {
+    name: 'etiquette-renommer',
+    label: 'Une étiquette renommée : le champ dans le bandeau, un nom déjà pris',
+    ...withTags(async (page, demo) => {
+      await openTransport(page, demo);
+      await page.getByRole('button', { name: 'Renommer « Transport »' }).click();
+      await page.getByRole('textbox', { name: 'Nom', exact: true }).fill('resto');
+    }),
+  },
   { name: 'etiquette-ouverte', label: 'Une étiquette ouverte : type, usage, mots-clés, archiver, supprimer', ...withTags(openTransport) },
   {
     name: 'etiquette-ouverte-archivee',
@@ -3324,7 +3333,7 @@ export const screens: readonly Screen[] = [
       await openTransport(page, demo);
     }),
   },
-  { name: 'emoji-ouvert', label: 'Un emoji du groupe ouvert : usage, mots-clés, aperçu', ...withGroupEmoji(openEmoji, true) },
+  { name: 'emoji-ouvert', label: 'Un emoji du groupe ouvert : usage, mots-clés, remplacer, supprimer', ...withGroupEmoji(openEmoji, true) },
   {
     name: 'emoji-ouvert-sombre',
     label: 'Un emoji du groupe ouvert, thème sombre',

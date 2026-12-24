@@ -6,8 +6,9 @@ import { tagErrorMessage } from '../i18n/errors.ts';
 import { m } from '../i18n/paraglide/messages.js';
 import { compactDay } from '../model/dates.ts';
 import { TAG_KEYWORDS } from '../model/keywords.ts';
-import { expensesCarrying, expensesOf, nameTakenBy, tagUses } from '../model/tags.ts';
+import { expensesCarrying, nameTakenBy, tagUses } from '../model/tags.ts';
 import type { TagError } from '../sync/client.ts';
+import { BandRename } from './BandRename.tsx';
 import confirm from './ConfirmSheet.module.css';
 import { DeleteQuestion } from './DeleteQuestion.tsx';
 import { EditOffline } from './EditOffline.tsx';
@@ -18,16 +19,14 @@ import { describeUse, TAGS_LIST, typeAddress } from './GroupTags.tsx';
 import { SavedKeywords } from './KeywordTags.tsx';
 import layout from './Layout.module.css';
 import { BackBar } from './Layout.tsx';
-import me from './Me.module.css';
-import { RenameField } from './RenameField.tsx';
 import { ArchiveIcon, tagColors, tagStyle } from './TagChip.tsx';
 import { useMounted } from './useMounted.ts';
 import { useToday } from './useToday.ts';
 import type { GroupView, TagResult } from './view.ts';
 
 /**
- * A tag of the group opened from its line (decision `docs/decisions/etiquettes.md`, point 17): its name renamed by the pencil, its type in its color
- * and how many expenses carry it, its keywords, each change saved at once, then « Archiver l'étiquette » (or « Désarchiver l'étiquette ») and
+ * A tag of the group opened from its line (decision `docs/decisions/etiquettes.md`, point 17): its name renamed by the pencil of the band, its type
+ * in its color and how many expenses carry it, its keywords, each change saved at once, then « Archiver l'étiquette » (or « Désarchiver l'étiquette ») and
  * « Supprimer l'étiquette ». A tag deleted from this phone goes back to the list on its type; deleted from another one while it is open, or unknown
  * to the group, it says so.
  */
@@ -86,39 +85,35 @@ function OpenTag({
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const [deleting, setDeleting] = useState(false);
-  const uses = tagUses(view.alive);
-  const use = describeUse(uses, tag);
+  const use = describeUse(tagUses(view.alive), tag) ?? m.group_tags_unused();
   const online = view.edit.online;
   return (
     <>
-      <BackBar href={typeAddress(tag.type)} label={m.group_tag_back()} title={tag.name} />
+      <BackBar href={typeAddress(tag.type)} label={m.group_tag_back()} title={tag.name}>
+        <BandRename
+          value={tag.name}
+          maxLength={MAX_TAG_NAME_LENGTH}
+          label={m.group_tag_rename({ name: tag.name })}
+          field={m.group_tag_name()}
+          taken={(text) => {
+            const holder = nameTakenBy(view.tags, tag.type, text, tag.id);
+            return holder === undefined
+              ? undefined
+              : (holder.archived ? m.group_tags_name_taken_archived : m.group_tags_name_taken)({ name: holder.name });
+          }}
+          online={online}
+          onSave={(name) => view.edit.updateTag(tag.id, { name })}
+          errorMessage={tagErrorMessage}
+        />
+      </BackBar>
       {online ? null : <EditOffline />}
       <div className={emoji.open}>
-        <div className={emoji.headText}>
-          <RenameField
-            value={tag.name}
-            maxLength={MAX_TAG_NAME_LENGTH}
-            label={m.group_tag_rename({ name: tag.name })}
-            field={m.group_tag_name()}
-            taken={(text) => {
-              const holder = nameTakenBy(view.tags, tag.type, text, tag.id);
-              return holder === undefined
-                ? undefined
-                : (holder.archived ? m.group_tags_name_taken_archived : m.group_tags_name_taken)({ name: holder.name });
-            }}
-            online={online}
-            onSave={(name) => view.edit.updateTag(tag.id, { name })}
-            errorMessage={tagErrorMessage}
-          >
-            <span className={emoji.openName}>{tag.name}</span>
-          </RenameField>
-          <span className={emoji.use}>
-            <span className={`${tagColors} ${styles.typeLabel ?? ''}`} style={tagStyle(type.hue)}>
-              {type.name}
-            </span>
-            {` · ${tag.archived ? `${m.group_tags_archived_mark()} · ${use}` : use}`}
+        <p className={styles.meta}>
+          <span className={`${tagColors} ${styles.typeLabel ?? ''}`} style={tagStyle(type.hue)}>
+            {type.name}
           </span>
-        </div>
+          {` · ${use}`}
+        </p>
         <SavedKeywords
           keywords={tag.keywords}
           hint={m.group_tag_keywords_hint()}
@@ -130,7 +125,6 @@ function OpenTag({
         <Actions
           view={view}
           tag={tag}
-          expenses={expensesOf(uses, tag.id)}
           opener={opener}
           onDelete={() => {
             setDeleting(true);
@@ -155,17 +149,15 @@ function OpenTag({
   );
 }
 
-/** « Archiver l'étiquette », or « Désarchiver » for an archived one, and « Supprimer l'étiquette », each with what it does; greyed without network. */
+/** « Archiver l'étiquette », or « Désarchiver » for an archived one, with what it does, and « Supprimer l'étiquette »; greyed without network. */
 function Actions({
   view,
   tag,
-  expenses,
   opener,
   onDelete,
 }: {
   readonly view: GroupView;
   readonly tag: Tag;
-  readonly expenses: number;
   readonly opener: RefObject<HTMLButtonElement | null>;
   readonly onDelete: () => void;
 }) {
@@ -188,12 +180,6 @@ function Actions({
       setError(result.error);
     }
   };
-  const deleteHint =
-    expenses === 0
-      ? m.group_tag_delete_hint_unused()
-      : expenses === 1
-        ? m.group_tag_delete_hint_one()
-        : m.group_tag_delete_hint({ count: String(expenses) });
   return (
     <>
       {error === undefined ? null : (
@@ -201,27 +187,17 @@ function Actions({
           {tagErrorMessage(error)}
         </p>
       )}
-      <div className={`${me.card ?? ''} ${emoji.actions ?? ''}`}>
+      <div className={emoji.actions}>
         <button className={emoji.action} type="button" disabled={!online} aria-busy={busy} onClick={() => void archive()}>
-          <ArchiveIcon className={styles.archivedIcon} />
+          <ArchiveIcon className={styles.archiveAction} />
           <span className={emoji.actionText}>
-            <span className={emoji.actionTitle}>{busy ? m.edit_sending() : tag.archived ? m.group_tag_unarchive() : m.group_tag_archive()}</span>
+            <span>{busy ? m.edit_sending() : tag.archived ? m.group_tag_unarchive() : m.group_tag_archive()}</span>
             <span className={emoji.actionHint}>{tag.archived ? m.group_tag_unarchive_hint() : m.group_tag_archive_hint()}</span>
           </span>
         </button>
-        <button
-          ref={opener}
-          className={`${emoji.action ?? ''} ${emoji.danger ?? ''}`}
-          type="button"
-          aria-haspopup="dialog"
-          disabled={!online}
-          onClick={onDelete}
-        >
+        <button ref={opener} className={emoji.danger} type="button" aria-haspopup="dialog" disabled={!online} onClick={onDelete}>
           <TrashIcon />
-          <span className={emoji.actionText}>
-            <span className={emoji.actionTitle}>{m.group_tag_delete()}</span>
-            <span className={emoji.actionHint}>{deleteHint}</span>
-          </span>
+          {m.group_tag_delete()}
         </button>
       </div>
     </>

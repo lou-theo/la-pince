@@ -7,6 +7,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { byName, liveTagsOf } from '../model/tags.ts';
 import { expensesOfType, hueGradient, markRows, startHue, typeNameTakenBy } from '../model/tagTypes.ts';
 import type { TagError } from '../sync/client.ts';
+import { BandRename } from './BandRename.tsx';
 import confirm from './ConfirmSheet.module.css';
 import { DeleteQuestion } from './DeleteQuestion.tsx';
 import { EditOffline } from './EditOffline.tsx';
@@ -16,8 +17,6 @@ import { TAGS_LIST, typeAddress } from './GroupTags.tsx';
 import styles from './GroupTagType.module.css';
 import layout from './Layout.module.css';
 import { BackBar } from './Layout.tsx';
-import me from './Me.module.css';
-import { RenameField } from './RenameField.tsx';
 import { TagChip, tagColors, TagLabel, tagStyle } from './TagChip.tsx';
 import { useCreateTagType } from './useCreateTag.ts';
 import { useMounted } from './useMounted.ts';
@@ -25,7 +24,7 @@ import type { GroupView, TagResult } from './view.ts';
 
 /**
  * The settings of a type of tag (decision `docs/decisions/etiquettes.md`, point 17), open by « … » on its head in the list: its name renamed by the
- * pencil, its hue on a slider above which the other types stand, its three looks, and « Supprimer le type ». A type deleted from this phone goes back
+ * pencil of the band, its hue on a slider above which the other types stand, its three looks, and « Supprimer le type ». A type deleted from this phone goes back
  * to the list; deleted from another one while it is open, or unknown, it says so.
  */
 export function GroupTagType({ view, id }: { readonly view: GroupView; readonly id: string }): ReactNode {
@@ -84,7 +83,6 @@ function OpenType({
   const mounted = useMounted();
   const online = view.edit.online;
   const shown = hue ?? type.hue;
-  const tags = view.tags.filter((tag) => tag.type === type.id);
   const expenses = expensesOfType(view.alive, type.id);
   // The hue is saved once the thumb is let go; the group's answer then shows it, or the slider goes back to the hue saved.
   const saveHue = async (value: number) => {
@@ -99,29 +97,23 @@ function OpenType({
   };
   return (
     <>
-      <BackBar href={typeAddress(type.id)} label={m.group_tag_back()} title={type.name} />
+      <BackBar href={typeAddress(type.id)} label={m.group_tag_back()} title={type.name}>
+        <BandRename
+          value={type.name}
+          maxLength={MAX_TAG_NAME_LENGTH}
+          label={m.tag_type_rename({ name: type.name })}
+          field={m.tag_type_name()}
+          taken={(text) => {
+            const holder = typeNameTakenBy(view.tagTypes, text, type.id);
+            return holder === undefined ? undefined : m.tag_type_name_taken({ name: holder.name });
+          }}
+          online={online}
+          onSave={(name) => view.edit.updateTagType(type.id, { name })}
+          errorMessage={tagErrorMessage}
+        />
+      </BackBar>
       {online ? null : <EditOffline />}
       <div className={styles.settings}>
-        <div className={styles.field}>
-          <span className={styles.fieldLabel} aria-hidden="true">
-            {m.tag_type_name()}
-          </span>
-          <RenameField
-            value={type.name}
-            maxLength={MAX_TAG_NAME_LENGTH}
-            label={m.tag_type_rename({ name: type.name })}
-            field={m.tag_type_name()}
-            taken={(text) => {
-              const holder = typeNameTakenBy(view.tagTypes, text, type.id);
-              return holder === undefined ? undefined : m.tag_type_name_taken({ name: holder.name });
-            }}
-            online={online}
-            onSave={(name) => view.edit.updateTagType(type.id, { name })}
-            errorMessage={tagErrorMessage}
-          >
-            <span className={styles.name}>{type.name}</span>
-          </RenameField>
-        </div>
         <HuePicker
           hue={shown}
           others={view.tagTypes.filter((other) => other.id !== type.id)}
@@ -138,10 +130,10 @@ function OpenType({
           </p>
         )}
         <Preview hue={shown} name={liveTagsOf(view.tags, type.id)[0]?.name ?? type.name} />
-        <div className={`${me.card ?? ''} ${emoji.actions ?? ''}`}>
+        <div className={emoji.actions}>
           <button
             ref={opener}
-            className={`${emoji.action ?? ''} ${emoji.danger ?? ''}`}
+            className={emoji.danger}
             type="button"
             aria-haspopup="dialog"
             disabled={!online}
@@ -151,12 +143,7 @@ function OpenType({
             }}
           >
             <TrashIcon />
-            <span className={emoji.actionText}>
-              <span className={emoji.actionTitle}>{m.tag_type_delete()}</span>
-              <span
-                className={emoji.actionHint}
-              >{`${countOf(tags.length, m.tag_type_tags_none(), m.tag_type_tags_one(), m.tag_type_tags)}, ${countOf(expenses, m.tag_type_expenses_none(), m.group_emoji_expenses_one(), m.group_emoji_expenses)}`}</span>
-            </span>
+            {m.tag_type_delete()}
           </button>
         </div>
       </div>
@@ -177,9 +164,6 @@ function OpenType({
     </>
   );
 }
-
-const countOf = (count: number, none: string, one: string, many: (inputs: { count: string }) => string) =>
-  count === 0 ? none : count === 1 ? one : many({ count: String(count) });
 
 /**
  * « Ajouter un type »: a name, required, and a hue starting one golden angle away from the types of the group, which the slider moves freely; created
@@ -206,7 +190,7 @@ export function NewTagType({ view }: { readonly view: GroupView }): ReactNode {
           });
         }}
       >
-        <div className={`${styles.field ?? ''} ${styles.typed ?? ''}`}>
+        <div className={styles.field}>
           <label className={styles.fieldLabel} htmlFor={nameId}>
             {m.tag_type_name()}
           </label>
@@ -244,8 +228,8 @@ export function NewTagType({ view }: { readonly view: GroupView }): ReactNode {
 }
 
 /**
- * The hue of a type, a native slider of 0 to 359 on the strong colors of the theme, the other types standing above the bar at their hue, by their
- * name in their colors (decision `docs/decisions/etiquettes.md`, point 17): a hue close to another stays allowed. `onRelease` comes once the thumb
+ * The hue of a type, a native slider of 0 to 359 on the strong colors of the theme, the other types standing above the bar, by their name in
+ * their colors, a line down to their hue (decision `docs/decisions/etiquettes.md`, point 17): a hue close to another stays allowed. `onRelease` comes once the thumb
  * is let go, or at each step of a key.
  */
 function HuePicker({
@@ -293,12 +277,11 @@ function HuePicker({
       >
         <div className={styles.marks} aria-hidden="true">
           {others.map((other, index) => (
-            <span
-              key={other.id}
-              className={`${tagColors} ${styles.mark ?? ''}`}
-              style={{ ...tagStyle(other.hue), '--at': `${String((other.hue / 359) * 100)}%`, '--row': String(rows[index] ?? 0) } as CSSProperties}
-            >
-              {other.name}
+            <span key={other.id} className={`${tagColors} ${styles.stem ?? ''}`} style={markStyle(other.hue, rows[index])} />
+          ))}
+          {others.map((other, index) => (
+            <span key={other.id} className={`${tagColors} ${styles.mark ?? ''}`} style={markStyle(other.hue, rows[index])}>
+              <span className={styles.markName}>{other.name}</span>
             </span>
           ))}
         </div>
@@ -321,6 +304,9 @@ function HuePicker({
     </div>
   );
 }
+
+/** Where the mark of a type stands, and its colors. */
+const markStyle = (hue: number, row = 0) => ({ ...tagStyle(hue), '--at': `${String((hue / 359) * 100)}%`, '--row': String(row) }) as CSSProperties;
 
 /** A tag of the type in its three looks, chosen by the app, offered, chosen by me: what the slider's hue gives. Only shown, nothing to touch. */
 function Preview({ hue, name }: { readonly hue: number; readonly name: string }) {

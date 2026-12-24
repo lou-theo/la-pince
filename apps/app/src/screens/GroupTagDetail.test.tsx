@@ -97,7 +97,7 @@ describe('a tag of the group opened', () => {
     await user.click(screen.getByRole('button', { name: 'Renommer « Restaurant »' }));
     const field = screen.getByRole('textbox', { name: 'Nom' });
     fireEvent.change(field, { target: { value: 'CINEMA' } });
-    expect(screen.getByRole('alert').textContent).toBe('Déjà prise par « Cinéma », archivée (majuscules et accents ne comptent pas).');
+    expect(screen.getByRole('alert').textContent).toBe('Déjà prise par « Cinéma », archivée.');
     await user.click(screen.getByRole('button', { name: 'Valider' }));
     expect(sent).toStrictEqual([]);
     // A name of another type is free.
@@ -210,7 +210,6 @@ describe('a tag of the group opened', () => {
 describe('the deletion of a tag', () => {
   it('asks a mere confirmation for a tag no expense carries, then goes back to the list on its type', async () => {
     const { user, sent, location } = await open('/moi/groupe/etiquettes/t-restaurant');
-    expect(screen.getByText('aucune dépense ne la porte')).toBeDefined();
     await user.click(screen.getByRole('button', { name: /^Supprimer l'étiquette/ }));
     expect(within(deleteDialog()).getByText('Aucune dépense ne la porte.')).toBeDefined();
     expect(within(deleteDialog()).queryByRole('list')).toBeNull();
@@ -224,7 +223,6 @@ describe('the deletion of a tag', () => {
 
   it('names the expenses a tag used is taken from, and sends nothing when cancelled', async () => {
     const { user, sent } = await open('/moi/groupe/etiquettes/t-groceries');
-    expect(screen.getByText('retirée des 2 dépenses')).toBeDefined();
     await user.click(screen.getByRole('button', { name: /^Supprimer l'étiquette/ }));
     expect(within(deleteDialog()).getByText('Elle sera retirée de ces 2 dépenses. Les montants ne changent pas.')).toBeDefined();
     expect(
@@ -242,7 +240,6 @@ describe('the deletion of a tag', () => {
     const { user } = await open('/moi/groupe/etiquettes/t-mountain', {
       answer: (edit) => (edit.method === 'DELETE' ? Promise.reject(new TypeError('Failed to fetch')) : undefined),
     });
-    expect(screen.getByText('retirée de 1 dépense')).toBeDefined();
     await user.click(screen.getByRole('button', { name: /^Supprimer l'étiquette/ }));
     expect(within(deleteDialog()).getByText('Elle sera retirée de cette dépense. Les montants ne changent pas.')).toBeDefined();
     await user.click(submit());

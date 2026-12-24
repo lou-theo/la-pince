@@ -98,7 +98,7 @@ afterEach(() => {
 });
 
 describe('an emoji of the group opened', () => {
-  it('opens from its line of the list, with its name, its use, its keywords and its image at its real sizes', async () => {
+  it('opens from its line of the list, with its name, its use and its keywords', async () => {
     const { user, location } = await open('/moi/groupe/emoji');
     await user.click(screen.getByRole('link', { name: /^Bières/ }));
     expect(at(location)).toBe('/moi/groupe/emoji/e-beer');
@@ -106,8 +106,6 @@ describe('an emoji of the group opened', () => {
     // The expense of the emoji deleted for it counts, and the icon is said.
     expect(screen.getByText('Utilisé par 3 dépenses et comme icône du groupe')).toBeDefined();
     expect(within(screen.getByRole('group', { name: 'Mots-clés (facultatif)' })).getAllByText(/^(apéro|soif)$/)).toHaveLength(2);
-    expect(screen.getByText('À la taille réelle')).toBeDefined();
-    expect(screen.getByRole('button', { name: "Remplacer l'image" }).getAttribute('aria-describedby')).not.toBeNull();
     await user.click(screen.getByRole('link', { name: 'Retour aux emoji du groupe' }));
     expect(at(location)).toBe('/moi/groupe/emoji');
   });
@@ -122,7 +120,7 @@ describe('an emoji of the group opened', () => {
     await user.click(screen.getByRole('button', { name: 'Renommer « Tête de chef »' }));
     const field = screen.getByRole('textbox', { name: 'Nom' });
     fireEvent.change(field, { target: { value: 'BIERES' } });
-    expect(screen.getByRole('alert').textContent).toBe('Déjà pris par « Bières » (majuscules et accents ne comptent pas).');
+    expect(screen.getByRole('alert').textContent).toBe('Déjà pris par « Bières ».');
     await user.click(screen.getByRole('button', { name: 'Valider' }));
     expect(sent).toStrictEqual([]);
     fireEvent.change(field, { target: { value: 'Chef cuistot' } });

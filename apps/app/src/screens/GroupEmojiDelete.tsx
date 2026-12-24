@@ -155,10 +155,11 @@ function DeleteContent({
                 }}
               >
                 <EmojiGlyph emoji={offered} view={view} />
+                {emojiKey(offered) === selectedKey ? <Tick /> : null}
               </button>
             ))}
             <button
-              className={`${styles.choice ?? ''} ${styles.noChoice ?? ''}`}
+              className={styles.noChoice}
               type="button"
               aria-pressed={choice === null}
               disabled={busy}
@@ -168,6 +169,7 @@ function DeleteContent({
               }}
             >
               {m.emoji_delete_none()}
+              {choice === null ? <Tick /> : null}
             </button>
           </div>
           <button
@@ -228,5 +230,15 @@ function DeleteContent({
         onCancel={close}
       />
     </>
+  );
+}
+
+/** The tick over the corner of what is chosen, said by `aria-pressed`. */
+function Tick() {
+  return (
+    <svg className={styles.tick} viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="11" />
+      <path d="M7 12.5l3.2 3.2L17 9" fill="none" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }

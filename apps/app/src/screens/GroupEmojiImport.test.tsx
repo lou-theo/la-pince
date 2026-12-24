@@ -142,7 +142,7 @@ describe('importing an emoji of the group', () => {
     const { user, sent } = await open();
     await choose(user);
     await user.type(nameField(), 'TETE DE CHEF');
-    expect(screen.getByRole('alert').textContent).toBe('Déjà pris par « Tête de chef » (majuscules et accents ne comptent pas).');
+    expect(screen.getByRole('alert').textContent).toBe('Déjà pris par « Tête de chef ».');
     expect(nameField().getAttribute('aria-invalid')).toBe('true');
     expect(add().getAttribute('aria-disabled')).toBe('true');
     await user.click(add());
@@ -210,7 +210,7 @@ describe('importing an emoji of the group', () => {
     await user.type(nameField(), 'Canard');
     await user.click(add());
     await waitFor(() => {
-      expect(screen.getByRole('alert').textContent).toBe('Déjà pris par « Canard » (majuscules et accents ne comptent pas).');
+      expect(screen.getByRole('alert').textContent).toBe('Déjà pris par « Canard ».');
     });
     expect(screen.getAllByRole('alert')).toHaveLength(1);
   });

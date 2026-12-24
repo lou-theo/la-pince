@@ -62,7 +62,7 @@ test('a transparent picture in length, imported, keeps its margins transparent i
   await page.getByRole('textbox', { name: 'Ajouter un mot-clé' }).press('Enter');
   await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Emoji du groupe' })).toBeVisible();
-  await expect(page.getByRole('listitem').filter({ hasText: 'Rond rouge' })).toContainText('pas encore utilisé');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Rond rouge' })).toHaveText('Rond rouge');
 
   const image = await readImage(page, 'Rond rouge');
   expect([image.width, image.height]).toStrictEqual([256, 256]);
@@ -122,7 +122,7 @@ test('a name another emoji has is refused before sending, accents and case aside
   await openList(page, 'Agathe');
   await page.getByRole('link', { name: 'Importer un emoji' }).click();
   await chooseAndName(page, { name: 'rond.png', mimeType: 'image/png', buffer: drawnPng(64, 64, () => RED) }, 'TETE DE CHEF');
-  await expect(page.getByText('Déjà pris par « Tête de chef » (majuscules et accents ne comptent pas).')).toBeVisible();
+  await expect(page.getByText('Déjà pris par « Tête de chef ».')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Ajouter', exact: true })).toHaveAttribute('aria-disabled', 'true');
   await page.getByRole('button', { name: 'Fermer' }).click();
   await page.getByRole('button', { name: 'Abandonner' }).click();
