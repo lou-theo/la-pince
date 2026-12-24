@@ -32,12 +32,14 @@ export function delayFor(path: string): number {
 
 /**
  * Serves the built app as the host will, files read from disk at each request (a test changes the service worker under a running server), and
- * passes `/api` to the Worker once `beforeApi` is done. Gives the address it listens on.
+ * passes `/api` to the Worker once `beforeApi` is done. Gives the address it listens on. `version` replaces the one the Worker answers with, for a
+ * build the Worker does not know: the app would reload itself on a version other than its own.
  */
 export async function serveApp(
   dist: string,
   apiUrl: string,
   beforeApi: () => Promise<void>,
+  version?: string,
 ): Promise<{ readonly url: string; readonly close: () => Promise<void> }> {
   const server: Server = createServer((request, response) => {
     void (async () => {
@@ -56,7 +58,7 @@ export async function serveApp(
         // The headers the app depends on: a photo's cache rules and its type, which the browser must not guess, and the version of the app.
         const relayed = Object.fromEntries(
           ['cache-control', 'x-content-type-options', APP_VERSION_HEADER].flatMap((name) => {
-            const value = answer.headers.get(name);
+            const value = name === APP_VERSION_HEADER && version !== undefined ? version : answer.headers.get(name);
             return value === null ? [] : [[name, value]];
           }),
         );

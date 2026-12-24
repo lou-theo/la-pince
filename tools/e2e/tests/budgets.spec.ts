@@ -4,7 +4,7 @@ import { gzipSync } from 'node:zlib';
 
 import { computeBalances, computeEffect, convertTricount, suggestTransfers } from '@la-pince/core';
 // The test of Playwright, not that of `./app.ts`: its clock would fake `performance.now`, which the budgets measure by; the real day is kept.
-import { expect, type Locator, test } from '@playwright/test';
+import { type Browser, expect, type Locator, type Page, test } from '@playwright/test';
 
 import { demoGroup } from '../src/corpus.ts';
 import { budgetGroup } from '../src/groups.ts';
@@ -18,7 +18,10 @@ const budgets = {
   // Ceiling set by the maintainer rather than twice the CI measure (5 to 9 ms), which failed on runner noise alone.
   balancesMs: 100,
   offlineOpenMs: 550,
-  entryVisibleMs: 45,
+  // Against the app of the base, timed in turn on the same machine: the same code measured twice stayed within 10 % on ten machines of the CI
+  // (1,000 series of 9 entries), whose speed alone takes the time itself from 26 to 44 ms. The ceiling catches what adds up change after change.
+  entrySlowdownPercent: 25,
+  entryVisibleMs: 80,
   // The first opening of a large group, rare: 1.5 times the highest CI measure (2,002 ms), docs/decisions/budgets-de-performance.md.
   catchUpMs: 3_000,
   // What a single change may add to the JS of the shell over its base, not a ceiling (docs/decisions/budget-de-la-coquille.md).
@@ -45,8 +48,8 @@ function report(name: string, value: number, unit: string, budget: number) {
   expect(value, name).toBeLessThan(budget);
 }
 
-// One entry alone varied from simple to double on the CI: the budget holds the median of 5 entries, after a first one left out, slower in local runs.
-const entryRuns = 5;
+// One entry alone varied from simple to double on the CI: the budgets hold the median of 9 entries, after a first one left out, slower in local runs.
+const entryRuns = 9;
 
 const median = (values: readonly number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? Number.NaN;
 
@@ -162,7 +165,7 @@ async function shownAt(locator: Locator, timeout?: number): Promise<number> {
   });
 }
 
-test('catching up from 0, opening offline up to the balances, an entry shown', async ({ page, context }) => {
+test('catching up from 0, opening offline up to the balances', async ({ page, context }) => {
   await page.addInitScript(stampPaints);
   // From the link to « who am I », shown once the whole group is read.
   await page.goto(`${appUrl()}/g/${budgetGroup.token}`);
@@ -179,42 +182,78 @@ test('catching up from 0, opening offline up to the balances, an entry shown', a
   await page.getByRole('link', { name: 'Dépenses', exact: true }).click();
   await page.reload();
   measure('ouverture hors ligne jusqu’à la liste', await shownAt(page.locator('main a[href*="/operations/"]').first()), 'ms');
+});
 
-  const shown: number[] = [];
-  for (let entry = 0; entry <= entryRuns; entry++) {
-    const title = `Mesure ${String(entry)}`;
-    // The list, from its menu at the first entry, then back from the detail of the one before, which has no menu.
-    await page.getByRole('link', { name: /^(Dépenses|Retour aux dépenses)$/ }).click();
-    await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
-    await fillTitle(page, title);
-    await page.getByLabel('Montant', { exact: true }).fill('12,00');
-    // Measured in the page, from the click to the expense on screen, without the round trips of the test driver.
-    shown.push(
-      await page.evaluate(
-        (expected) =>
-          new Promise<number>((resolve) => {
-            const button = document.querySelector<HTMLButtonElement>('form button[type="submit"]');
-            const clicked = performance.now();
-            const look = () => {
-              if ([...document.querySelectorAll('h1, h2')].some((heading) => heading.textContent === expected)) {
-                resolve(performance.now() - clicked);
-              } else {
-                requestAnimationFrame(look);
-              }
-            };
-            button?.click();
-            look();
-          }),
-        title,
-      ),
-    );
-  }
-  const [warmUp = Number.NaN, ...measured] = shown;
-  const values = measured.map((value) => value.toFixed(1)).join(', ');
-  report(
-    `saisie visible, médiane de ${String(entryRuns)} (${values} ; chauffe ${warmUp.toFixed(1)})`,
-    median(measured),
-    'ms',
-    budgets.entryVisibleMs,
+/** Milliseconds from the click that adds an expense to the expense on screen, checked at each frame. */
+async function timeEntry(page: Page, title: string): Promise<number> {
+  // The list, from its menu at the first entry, then back from the detail of the one before, which has no menu.
+  await page.getByRole('link', { name: /^(Dépenses|Retour aux dépenses)$/ }).click();
+  await page.getByRole('link', { name: 'Ajouter une dépense' }).click();
+  await fillTitle(page, title);
+  await page.getByLabel('Montant', { exact: true }).fill('12,00');
+  // Measured in the page, without the round trips of the test driver.
+  return page.evaluate(
+    (expected) =>
+      new Promise<number>((resolve, reject) => {
+        const button = document.querySelector<HTMLButtonElement>('form button[type="submit"]');
+        const clicked = performance.now();
+        const look = () => {
+          if ([...document.querySelectorAll('h1, h2')].some((heading) => heading.textContent === expected)) {
+            resolve(performance.now() - clicked);
+          } else if (performance.now() - clicked > 10_000) {
+            reject(new Error('The expense added is not shown'));
+          } else {
+            requestAnimationFrame(look);
+          }
+        };
+        button?.click();
+        look();
+      }),
+    title,
   );
+}
+
+/** A phone of its own on the budget group, offline so that no exchange with the server falls in a measure, its first entry made and timed apart. */
+async function phoneToTime(browser: Browser, url: string): Promise<{ readonly page: Page; readonly warmUp: number }> {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  page.setDefaultTimeout(15_000);
+  await openAs(page, budgetGroup.token, 'Agathe', url);
+  await context.setOffline(true);
+  return { page, warmUp: await timeEntry(page, 'Chauffe') };
+}
+
+test('an entry shown, against its base', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const baseUrl = process.env.E2E_BASE_APP_URL;
+  if (baseUrl === undefined) {
+    expect(process.env.CI, 'the CI sets E2E_BASE_DIST').toBeUndefined();
+  }
+  const { page, warmUp } = await phoneToTime(browser, appUrl());
+  // A change of the screens these steps go through leaves them unable to drive the app before it: the ceiling alone then holds.
+  const base =
+    baseUrl === undefined
+      ? undefined
+      : await phoneToTime(browser, baseUrl).catch((error: unknown) => {
+          process.stdout.write(`MESURE saisie visible de la base : non mesurée, ${String(error).split('\n', 1)[0] ?? ''}\n`);
+          return undefined;
+        });
+  const shown: number[] = [];
+  const baseShown: number[] = [];
+  // In turn, so that a machine that slows down on the way slows both.
+  for (let entry = 1; entry <= entryRuns; entry++) {
+    if (base !== undefined) {
+      baseShown.push(await timeEntry(base.page, `Mesure ${String(entry)}`));
+    }
+    shown.push(await timeEntry(page, `Mesure ${String(entry)}`));
+  }
+  const values = (times: readonly number[]) => times.map((value) => value.toFixed(1)).join(', ');
+  const runs = `médiane de ${String(entryRuns)}`;
+  if (base !== undefined) {
+    measure(`saisie visible de la base, ${runs} (${values(baseShown)} ; chauffe ${base.warmUp.toFixed(1)})`, median(baseShown), 'ms');
+  }
+  report(`saisie visible, ${runs} (${values(shown)} ; chauffe ${warmUp.toFixed(1)})`, median(shown), 'ms', budgets.entryVisibleMs);
+  if (base !== undefined) {
+    report('saisie visible, écart avec la base', (median(shown) / median(baseShown) - 1) * 100, '%', budgets.entrySlowdownPercent);
+  }
 });
