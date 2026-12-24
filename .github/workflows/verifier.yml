@@ -100,7 +100,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The first parent holds the base of the guard on the JS of the shell.
+          # The first parent holds the base of the guards on the JS of the shell and on the time to show an entry.
           fetch-depth: 2
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -108,7 +108,7 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Base of the guard on the JS of the shell (tools/e2e/tests/budgets.spec.ts): the app of the first parent of the commit checked out, the base
+      # Base of the guards on the JS of the shell and on the time to show an entry (tools/e2e/tests/budgets.spec.ts): the app of the first parent of the commit checked out, the base
       # branch for a PR (checked out as its merge commit), the previous main for a push; built apart with its own dependencies.
       - run: |
           git worktree add --detach "$RUNNER_TEMP/base" HEAD^1

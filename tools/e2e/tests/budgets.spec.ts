@@ -196,6 +196,10 @@ async function timeEntry(page: Page, title: string): Promise<number> {
     (expected) =>
       new Promise<number>((resolve, reject) => {
         const button = document.querySelector<HTMLButtonElement>('form button[type="submit"]');
+        if (button === null) {
+          reject(new Error('No button to add the expense'));
+          return;
+        }
         const clicked = performance.now();
         const look = () => {
           if ([...document.querySelectorAll('h1, h2')].some((heading) => heading.textContent === expected)) {
@@ -206,21 +210,41 @@ async function timeEntry(page: Page, title: string): Promise<number> {
             requestAnimationFrame(look);
           }
         };
-        button?.click();
+        button.click();
         look();
       }),
     title,
   );
 }
 
-/** A phone of its own on the budget group, offline so that no exchange with the server falls in a measure, its first entry made and timed apart. */
+/** A phone of its own on the budget group, offline so that no exchange with the server falls in a measure. */
 async function phoneToTime(browser: Browser, url: string): Promise<{ readonly page: Page; readonly warmUp: number }> {
   const context = await browser.newContext();
-  const page = await context.newPage();
-  page.setDefaultTimeout(15_000);
-  await openAs(page, budgetGroup.token, 'Agathe', url);
-  await context.setOffline(true);
-  return { page, warmUp: await timeEntry(page, 'Chauffe') };
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    await openAs(page, budgetGroup.token, 'Agathe', url);
+    await context.setOffline(true);
+    const warmUp = await timeEntry(page, 'Chauffe');
+    // Left out too: the first to start from the detail, as those timed do.
+    await timeEntry(page, 'Chauffe 2');
+    return { page, warmUp };
+  } catch (error) {
+    await context.close();
+    throw error;
+  }
+}
+
+/** The phone on the app of the base; none when a change of the screens leaves these steps unable to drive the app before it: the ceiling alone then holds. */
+async function basePhone(browser: Browser, url: string): Promise<Awaited<ReturnType<typeof phoneToTime>> | undefined> {
+  try {
+    return await phoneToTime(browser, url);
+  } catch (error) {
+    const line = `saisie visible de la base : non mesurée, écart non contrôlé (${String(error).split('\n', 1)[0] ?? ''})`;
+    test.info().annotations.push({ type: 'mesure', description: line });
+    process.stdout.write(`MESURE ${line}\n${process.env.CI === undefined ? '' : `::warning::${line}\n`}`);
+    return undefined;
+  }
 }
 
 test('an entry shown, against its base', async ({ browser }) => {
@@ -229,24 +253,22 @@ test('an entry shown, against its base', async ({ browser }) => {
   if (baseUrl === undefined) {
     expect(process.env.CI, 'the CI sets E2E_BASE_DIST').toBeUndefined();
   }
+  const base = baseUrl === undefined ? undefined : await basePhone(browser, baseUrl);
   const { page, warmUp } = await phoneToTime(browser, appUrl());
-  // A change of the screens these steps go through leaves them unable to drive the app before it: the ceiling alone then holds.
-  const base =
-    baseUrl === undefined
-      ? undefined
-      : await phoneToTime(browser, baseUrl).catch((error: unknown) => {
-          process.stdout.write(`MESURE saisie visible de la base : non mesurée, ${String(error).split('\n', 1)[0] ?? ''}\n`);
-          return undefined;
-        });
   const shown: number[] = [];
   const baseShown: number[] = [];
-  // In turn, so that a machine that slows down on the way slows both.
+  // In turn, so that a machine that slows down on the way slows both, each first one time out of two: always second, the same code came out 6 % faster.
   for (let entry = 1; entry <= entryRuns; entry++) {
-    if (base !== undefined) {
-      baseShown.push(await timeEntry(base.page, `Mesure ${String(entry)}`));
+    const title = `Mesure ${String(entry)}`;
+    if (base !== undefined && entry % 2 === 1) {
+      baseShown.push(await timeEntry(base.page, title));
     }
-    shown.push(await timeEntry(page, `Mesure ${String(entry)}`));
+    shown.push(await timeEntry(page, title));
+    if (base !== undefined && entry % 2 === 0) {
+      baseShown.push(await timeEntry(base.page, title));
+    }
   }
+  await Promise.all([page.context().close(), base?.page.context().close()]);
   const values = (times: readonly number[]) => times.map((value) => value.toFixed(1)).join(', ');
   const runs = `médiane de ${String(entryRuns)}`;
   if (base !== undefined) {
