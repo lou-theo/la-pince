@@ -24,6 +24,8 @@ En tête, le retour à l'étape d'avant (caché, sa place gardée, quand il ne m
 
 Le choix de la barre de Safari 26 (`SafariBarChoice`) n'a pas de « Suivant » : toucher une image choisit la barre et ouvre l'étape suivante, le focus revenant au titre du guide.
 
+Le retour à la première étape, où « Précédent » est caché, rend de même le focus au titre du guide.
+
 Guides faits :
 
 - Android par le bouton de l'app et par le menu de Chrome.
