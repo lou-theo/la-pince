@@ -12,11 +12,11 @@ L'app écrit la version 1 tant qu'elle suffit, la version 2 sinon (co-payeur, mo
 
 À l'ajout, la première étape finit toujours par les deux mêmes boutons (`StepActions.tsx`, décision [Saisie version 2](../decisions/saisie-version-2.md), Boutons de la première étape) : le vert ajoute à parts égales et dit la part de chacun (« Ajouter · 15,00 € chacun », « Ajouter · 3,33 ou 3,34 € » quand le centime restant les sépare, « Ajouter » seul pour une seule personne), « Modifier la répartition » ouvre la seconde étape.
 
-Ce que le bouton vert enregistre vient de `addedEqually` (`incomeForm.ts`), passé à `useOperationForm` par `saves` : la saisie à parts égales entre les cochés, sans montants tapés, parts, montants à part ni remises. L'état du formulaire, lui, ne change pas : la seconde étape retrouve ce qu'elle tenait, après un retour comme après un envoi refusé.
+Ce que le bouton vert enregistre vient de `addedEqually` (`incomeForm.ts`), passé à `useOperationForm` par `saves` : la saisie à parts égales entre les cochés, sans montants tapés, parts, montants à part ni remises. Le total est le montant tapé ; seule exception, un revenu dont une part négative de sa dépense a relevé le montant affiché (`raised`, `typedShares`) garde ce qui a été reçu tant qu'on ne retape pas le montant. L'état du formulaire, lui, ne change pas : la seconde étape retrouve ce qu'elle tenait, après un retour comme après un envoi refusé.
 
 `addedEqually` laisse telle quelle une dépense à compléter, dont les réponses de chacun seraient perdues, et un revenu qui suit encore sa dépense, dont la répartition est celle de cette dépense.
 
-Les erreurs montrées sont celles de la forme que la dernière tentative voulait enregistrer (`judged`) : renvoyé de la seconde étape à la première, on y lit les erreurs de la saisie entière, remises comprises, et non celles des parts égales.
+Les erreurs montrées sont celles de la forme que la dernière tentative voulait enregistrer (`judged`) : renvoyé de la seconde étape à la première, on y lit les erreurs de la saisie entière, remises comprises, et non celles des parts égales ; dès qu'on y corrige quelque chose, ce sont celles des parts égales.
 
 À la modification, « Enregistrer » garde la répartition enregistrée. Quand les montants tapés ne font plus le total (`splitGap`, `split.ts`), le bas de l'étape dit « Il reste 4,61 € à attribuer » ou « Dépasse le total de 15,39 € », « Modifier la répartition » passe en vert et « Remettre à parts égales » vient dessous.
 

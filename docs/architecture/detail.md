@@ -8,11 +8,11 @@ Route `/operations/:id` sous `/g/:token`. L'écran prend tout l'écran, sans men
 
 Le haut, les paiements et la répartition forment `OperationBody`, que l'écran d'une version reprend ([historique.md](historique.md)).
 
-De haut en bas : la tuile de l'emoji, le titre, le jour (`formatDayShort`, « sam. 21 novembre 2026 ») et le montant sur une ligne, le montant aligné sur la première ligne du titre quand celui-ci en prend deux ; qui a payé, sous le jour, quand une seule personne l'a fait ; la dépense qu'un revenu rend, ou l'argent rendu sur une dépense ; « En attente d'envoi » tant que sa version attend dans la file ; les paiements à plusieurs ; la répartition ; la ligne de qui l'a ajoutée ou modifiée ; « Supprimer la dépense » (ou « le remboursement », « le revenu ») au pied, précédé d'« Annulée ou remboursée ? » sur une dépense dont il reste quelque chose à rendre.
+De haut en bas : la tuile de l'emoji, le titre, le jour (`formatDayShort`, « sam. 21 novembre 2026 ») et le montant sur une ligne, le montant aligné sur la première ligne du titre quand celui-ci en prend deux ; qui a payé, sous le jour, quand une seule personne l'a fait ; la dépense qu'un revenu rend, ou l'argent rendu sur une dépense ; ses étiquettes ; « En attente d'envoi » tant que sa version attend dans la file ; les paiements à plusieurs ; la répartition ; la ligne de qui l'a ajoutée ou modifiée ; « Supprimer la dépense » (ou « le remboursement », « le revenu ») au pied, précédé d'« Annulée ou remboursée ? » sur une dépense dont il reste quelque chose à rendre.
 
 Le montant du haut est le montant saisi, avant remise (`enteredAmount`) ; quand des remises le font différer du montant payé, le jour est suivi de « 15,00 € payés ».
 
-Les étiquettes d'une dépense s'affichent sous le jour ([etiquettes.md](etiquettes.md), section App : détail et historique).
+Les étiquettes d'une dépense s'affichent sous qui a payé, avant la répartition ([etiquettes.md](etiquettes.md), section App : détail et historique).
 
 Une dépense à plusieurs payeurs a sa section « Paiements », une ligne par payeur (avatar, prénom ou « Moi », montant payé), dans l'ordre des membres et moi en dernier, ma ligne surlignée.
 
@@ -84,7 +84,7 @@ Supprimé lui-même, il garde sa propre ligne de suppression ; « Restaurer » n
 
 ## Argent rendu sur une dépense
 
-Décision [Revenus](../decisions/revenus.md), points 15 à 17. Repères : `RefundSheet.tsx` (la feuille), `ExpenseRefunds.tsx` (la ligne sous le jour et la liste), `resolveRefund` et `refundFields` de `src/model/incomeForm.ts`.
+Décision [Revenus](../decisions/revenus.md), points 15 à 17. Repères : `RefundSheet.tsx` (la feuille), `ExpenseRefunds.tsx` (la ligne sous le haut et la liste), `resolveRefund` et `refundFields` de `src/model/incomeForm.ts`.
 
 « Annulée ou remboursée ? » ouvre la feuille « Chalet : combien a été rendu ? » : « Tout · 120,00 € » (« Tout le reste · 80,00 € » après un premier retour) ou « Une partie » et son montant, « Reçu par », « Quand », et le bouton qui redit le montant. Elle enregistre un revenu lié, au titre de la dépense, et laisse la personne sur la dépense.
 
@@ -98,7 +98,7 @@ Si tout a été rendu entre-temps, la feuille reste ouverte, le dit et n'enregis
 
 Le second appui d'un double appui sur le lien ne répond pas dans la feuille (`.submit` de `ConfirmSheet.module.css`), et Entrée maintenue ne note qu'un revenu : le focus va à « Tout » à l'ouverture, à la ligne de l'argent rendu après l'enregistrement, qu'Entrée n'ouvre pas.
 
-Sous le haut, `RefundedLine` dit ce qui est rendu et ce qui reste, une carte à chevron qui mène plus loin : « 40,00 € rendus, reste 80,00 € » mène au revenu ; « 60,00 € rendus en 2 fois » ouvre leur liste, le plus récent d'abord ; « Entièrement remboursée, reste 0,00 € » ; au-delà, « 240,00 € rendus en 2 fois, 120,00 € de plus ». L'écran d'une version et une dépense supprimée ne la montrent pas.
+Sous le haut, `RefundedLine` dit ce qui est rendu et ce qui reste, une carte à chevron qui mène plus loin : « 40,00 € rendus, reste 80,00 € » mène au revenu ; « 60,00 € rendus en 2 fois » ouvre leur liste, le plus récent d'abord ; « Entièrement remboursée » seul ; au-delà, « 240,00 € rendus en 2 fois, 120,00 € de plus ». L'écran d'une version et une dépense supprimée ne la montrent pas.
 
 ## Suppression
 

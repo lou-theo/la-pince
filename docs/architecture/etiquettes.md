@@ -340,7 +340,7 @@ Repères : `TagLabel` dans `apps/app/src/screens/TagChip.tsx`, `OperationTags` d
 
 `TagLabel` est une étiquette seulement lue, en `span` : fond teinté, nom dans la couleur forte du type, sans bord ; 26 px au détail, 22 px (`size="small"`) dans l'historique, `struck` barrant le nom de l'étiquette qu'une version a remplacée. Aucun de ses usages ne se touche.
 
-Au détail (`OperationBody`, donc aussi l'écran d'une version et le détail d'une supprimée), les étiquettes de la dépense (`OperationView.tags`) forment une liste « Étiquettes » sous le jour, dans l'ordre des types du groupe (`typedTags`), chacune sous son nom actuel, une archivée comme les autres ; rien sans étiquette, ni sur un remboursement.
+Au détail (`OperationBody`, donc aussi l'écran d'une version et le détail d'une supprimée), les étiquettes de la dépense (`OperationView.tags`) forment une liste « Étiquettes » sous qui a payé, dans l'ordre des types du groupe (`typedTags`), chacune sous son nom actuel, une archivée comme les autres ; rien sans étiquette, ni sur un remboursement.
 
 Dans l'historique, le libellé `tags` se dit « les étiquettes », après la date dans le résumé ; déplié, il donne une ligne par type dont l'étiquette change, dans l'ordre des types (`tagShifts`) : « + Rallye » pour une ajoutée, « − Resto » pour une retirée, comme les montants à part, et l'ancienne barrée, une flèche, la nouvelle pour un remplacement, un type ne portant qu'une étiquette. Un lecteur d'écran entend « Étiquette ajoutée : Rallye », « Étiquette retirée : Resto », « Resto devient Bar ».
 

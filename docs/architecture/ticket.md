@@ -560,13 +560,13 @@ Les captures hors de l'écran sont `inert` : ni le focus ni un lecteur d'écran 
 
 Chaque capture est montrée à la largeur de l'écran (la colonne de l'app au plus), dans un SVG dont le `viewBox` est la taille de l'image lue : les boîtes des rangées s'y posent telles quelles, et une capture plus haute que la place défile verticalement, lisible sans zoom.
 
-Chaque rangée de `captureView` y est encadrée selon `frameKind` : plat en vert, frais en jaune, total et sous-total en rouge, infos en bleu, « Déjà lu » en pointillé gris (couleurs des maquettes), remise en violet, pour ne pas se confondre avec un plat ; ces couleurs sont les mêmes dans les deux thèmes, la capture restant blanche ; le cadre d'un plat descend sur ses options, comme la rangée découpée de sa feuille.
+Chaque rangée de `captureView` y est encadrée selon `frameKind` : plat en vert, frais en jaune, total et sous-total en rouge, infos en bleu, « Déjà lu » en pointillé gris, remise en violet, pour ne pas se confondre avec un plat ; ces couleurs sont les mêmes dans les deux thèmes, la capture restant blanche ; le cadre d'un plat descend sur ses options, comme la rangée découpée de sa feuille.
 
 Sous l'image, les lignes de `captureView` sont rangées par ce qu'elles ont été lues (`LineGroup`), dans cet ordre : infos, déjà lu, plats, frais, remises, total ; chaque groupe porte la couleur de ses cadres et son nom, et sert ainsi de légende, un groupe vide n'y étant pas.
 
 Les infos tiennent sur une ligne (« Chez Paulette Burgers · Commande n° 4821 · 4 déc. »). Une autre ligne a son libellé, un mot gris quand il sert (« compté une fois », « 2 × 6,50 € », « 2 lignes » pour des montants inégaux) et son montant, celui d'une remise sans signe.
 
-À côté du titre « Total », l'écart quand les lignes n'y tombent pas (« 6,00 € de trop » en rouge, « il manque 4,50 € ») ; une capture sans total ne le dit pas, le bandeau de la répartition le disant déjà.
+À côté du titre « Total », l'écart quand les lignes n'y tombent pas (« 6,00 € de trop » en rouge, « il manque 4,50 € ») ; une capture sans total ne le dit pas, seul le bandeau de la répartition le donnant alors.
 
 Sous le libellé d'un plat, sa description en petit et en gris, sur deux lignes au plus (`description` de `captureView`) : celle de son premier montant à part, comme son libellé, ou ses choix lus quand aucun montant à part ne lui est rapproché (retiré à la main, ou description retouchée sur une dépense rouverte) ; deux plats de même nom s'y distinguent comme dans la répartition ; frais et remises n'en montrent pas.
 
@@ -596,7 +596,7 @@ Ce modèle, sans écran, travaille comme celui de l'import sur le `FormState` de
 
 Un restaurant, un numéro ou une date qu'une capture utile placée avant dans la lecture montre déjà, au même texte (au même jour pour une date), n'est ni encadré ni listé : c'est l'en-tête fixe qu'une plateforme répète sur chaque capture.
 
-La liste donne le restaurant, le numéro et la date, puis les autres rangées dans leur ordre ; son nombre de lignes est le N de « N lignes ».
+La liste donne le restaurant, le numéro et la date, puis les autres rangées dans leur ordre.
 
 `check` est l'état du total de `totalBanner` (« 6,00 € de trop ») : présent dès que le formulaire porte `receipt`, pendant un import comme sur une dépense rouverte par `reopened`.
 
@@ -692,7 +692,7 @@ Repères : `src/screens/useKeptCaptures.ts`, `KeptBand` et `KeptNotes` de `src/s
 
 Chaque lecture qui arrive est rapprochée des lignes (`reopen`) : la dépense se rouvre en mode import, lignes lues marquées, sans rien changer à ce qui sera enregistré.
 
-L'étape de la dépense montre le bandeau des captures gardées (`KeptBand`) : vignettes, « 2 captures de la commande », « gardées avec la dépense », et le compte de celles qui manquent : hors ligne (« 1 visible une fois en ligne »), introuvables depuis peu (« 1 attendue d'ici quelques minutes »), ou pour de bon (« 1 perdue, à retirer », « 1 perdue » quand une autre capture retient le retrait) ; sa carte de répartition et ses boutons restent ceux d'une dépense.
+L'étape de la dépense montre le bandeau des captures gardées (`KeptBand`) : vignettes, « 2 captures de la commande », et le compte de celles qui manquent : hors ligne (« 1 visible une fois en ligne »), introuvables depuis peu (« 1 attendue d'ici quelques minutes »), ou pour de bon (« 1 perdue, à retirer », « 1 perdue » quand une autre capture retient le retrait) ; ses boutons restent ceux d'une dépense.
 
 Le bandeau des captures gardées offre « + Ajouter » quand `captureAdding` le permet, « Ajout possible une fois toutes les captures visibles » tant qu'une capture manque pour un temps ; rien sur une répartition par parts, dont l'étape n'a pas de bandeau des captures où lire l'ajout.
 

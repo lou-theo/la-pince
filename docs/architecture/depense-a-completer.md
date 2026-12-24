@@ -108,7 +108,7 @@ L'étape de la répartition montre les champs des membres, ou à leur place « P
 
 Un montant à part ajouté ou changé depuis l'ouverture du formulaire est teinté (`itemChanged`).
 
-La feuille d'un montant à part accepte « Personne » sur toute dépense, dès l'ajout ; ce montant sort alors de ce que les autres se partagent à l'écran (`givenOf`).
+La feuille d'un montant à part peut n'avoir personne de coché, sur toute dépense, dès l'ajout ; ce montant sort alors de ce que les autres se partagent à l'écran (`givenOf`).
 
 L'emoji suggéré ne s'enregistre que si le titre a changé depuis l'ouverture : compléter une dépense ne lui en donne pas un qu'elle n'avait pas.
 
@@ -274,7 +274,7 @@ Le serveur ne donne que des nombres : l'encadré ne nomme quelqu'un que si tous 
 
 Ceux qui ont coupé les rappels (`remindersOff`) comptent avec ceux qui n'ont pas les notifications, comme personnes que la relance n'atteint pas ; dès qu'il y en a un, l'encadré dit « ne reçoit pas les rappels » (« 1 ne reçoit pas les rappels », ou « 2 sans rappels » sous la ligne de ceux qui ont été relancés) plutôt que « n'a pas activé les notifications », faux pour lui, sans dire lequel des deux cas.
 
-Hors ligne, le bouton est grisé, sans phrase de plus, l'écran disant déjà que le téléphone est hors ligne : une relance ne passe jamais par la file d'envoi, elle partirait quand la dépense est peut-être complète. Un échec se dit « non confirmé », une partie des rappels ayant pu partir, et laisse le bouton actif ; il reste dit jusqu'à l'appui suivant, ou jusqu'à ce qu'une lecture ne trouve plus personne à relancer.
+Hors ligne, le bouton est grisé, sans phrase à lui : la ligne « Hors ligne » du groupe le dit à la première lecture qui échoue. Une relance ne passe jamais par la file d'envoi, elle partirait quand la dépense est peut-être complète. Un échec se dit « non confirmé », une partie des rappels ayant pu partir, et laisse le bouton actif ; il reste dit jusqu'à l'appui suivant, ou jusqu'à ce qu'une lecture ne trouve plus personne à relancer.
 
 Dépense complétée entre-temps (`operation_not_waiting`) : le groupe est relu et l'encadré part avec ce qui manquait, le focus allant à « Modifier ».
 

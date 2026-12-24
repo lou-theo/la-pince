@@ -132,7 +132,7 @@ La feuille « Restaurer la version N ? », un `dialog` modal du bas ouvert par �
 
 Une phrase s'y ajoute quand restaurer change le compte (`consequencesText`) : la dépense devient complète ou redevient à compléter, l'argent rendu sur elle suivant ; un revenu attend sa dépense ou cesse de l'attendre ; des revenus reviennent avec une dépense supprimée. Sans une telle phrase ni Ma part qui bouge, elle dit « Ce qui change : ».
 
-La dernière version vivante d'une supprimée, depuis la barre de son détail ou l'historique, demande « Restaurer « Pizzas » ? », sans libellés, avec Ma part, 0,00 € → la part ; quand je n'y ai pas de part et que rien d'autre n'est à dire, « Elle compte de nouveau dans les soldes. » (« Il » pour un remboursement ou un revenu).
+La dernière version vivante d'une supprimée, depuis la barre de son détail ou l'historique, demande « Restaurer « Pizzas » ? », sans libellés, avec Ma part, 0,00 € → la part ; quand je n'y ai pas de part et que rien d'autre n'est à dire, « Elle compte de nouveau dans les soldes. » (« Il » pour un remboursement ou un revenu). Une version plus ancienne d'une supprimée le dit de même, avec ses libellés qui changent.
 
 Sur une dépense dont des revenus ont disparu avec elle, la feuille ajoute « Les 40,00 € rendus reviennent aussi. » (`refundsOfDeleted`) ; un revenu supprimé seul reste supprimé et n'y compte pas.
 
