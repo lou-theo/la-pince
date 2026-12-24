@@ -140,7 +140,7 @@ Les fonds de chaque thème et le texte d'une étiquette choisie sont recopiés d
 
 Les écrans posent les couleurs des deux thèmes en propriétés CSS sur l'élément (`tagStyle` : `--tag-light-tint`, `--tag-light-strong`, `--tag-dark-tint`, `--tag-dark-strong`), et la classe `tagColors` de `TagChip.module.css` en tire `--tag-tint`, `--tag-strong` et `--tag-on-strong` selon `:root[data-theme='dark']`, sans nouveau rendu au changement de thème.
 
-Les nuances d'un type dans l'anneau des Stats (`tagShades`) sont décrites dans [statistiques.md](statistiques.md), section Par étiquette.
+Les nuances d'un type dans les barres des Stats (`tagShades`) sont décrites dans [statistiques.md](statistiques.md), section Par étiquette.
 
 ### Étiquette et nom d'un type
 
@@ -184,7 +184,7 @@ L'écran porte une recherche, puis une section par type dans l'ordre des types, 
 
 Un seul type est déplié à la fois, gardé dans l'adresse (`?type=<id>`) pour le retour depuis une étiquette : sans paramètre ou un type que le groupe n'a plus, le premier type ; un paramètre vide, aucun.
 
-Déplié, un type montre ses étiquettes non archivées par nom, chacune avec « N dépenses » ou « pas encore utilisée », puis « Ajouter une étiquette », puis « Archivées · N » quand il en a, qui montre ou cache ses archivées en dessous (« archivée · N dépenses ») ; un type vide montre « · 0 » et l'ajout seul.
+Déplié, un type montre ses étiquettes non archivées par nom, chacune avec « N dépenses », rien quand elle n'a pas servi, puis « Ajouter une étiquette », puis « Archivées · N » quand il en a, qui montre ou cache ses archivées en dessous (« archivée · N dépenses ») ; un type vide montre « · 0 » et l'ajout seul.
 
 Une recherche remplace les sections dépliables par les étiquettes trouvées, sous leur type, archivées marquées, ou « Aucune étiquette pour « … » ».
 
@@ -200,7 +200,7 @@ L'en-tête d'un type porte « … » (« Réglages du type Catégorie »), un li
 
 `/moi/groupe/etiquettes/:id` (`GroupTagDetail`), écran plein à sa propre barre comme la liste (`chromeOf`), dont le retour mène à la liste dépliée sur le type de l'étiquette (`?type=`), les archivées repliées.
 
-En tête, le nom renommé par le crayon (`RenameField`), un nom pris dans le type, archivée comprise, se disant sous le champ avant tout envoi par le message de l'ajout (`nameTakenBy`) ; un refus du serveur se dit au même endroit par `tagErrorMessage`, le texte tapé restant.
+Dans le bandeau, le nom renommé par le crayon (`BandRename`, qui pose `RenameField` dans la barre de l'écran, le champ ouvert sur une seconde ligne), un nom pris dans le type, archivée comprise, se disant sous le champ avant tout envoi par le message de l'ajout (`nameTakenBy`) ; un refus du serveur se dit au même endroit par `tagErrorMessage`, le texte tapé restant.
 
 Dessous, le nom du type dans sa couleur forte, puis « · N dépenses » ou « · pas encore utilisée », précédé de « archivée » pour une archivée ; le compte est celui de la liste (`tagUses`).
 
@@ -224,7 +224,7 @@ Hors ligne, le message `EditOffline` s'affiche au-dessus, et le crayon, les mots
 
 `/moi/groupe/etiquettes/types/:id` (`GroupTagType`), écran plein à sa propre barre comme la liste (`chromeOf`), dont le retour mène à la liste dépliée sur le type (`typeAddress`).
 
-« Nom du type » se renomme par le crayon (`RenameField`), un nom d'un autre type vivant se disant sous le champ avant tout envoi (`typeNameTakenBy`, sans casse ni accents), un refus du serveur au même endroit.
+Dans le bandeau, le nom du type se renomme par le crayon (`BandRename`), un nom d'un autre type vivant se disant sous le champ avant tout envoi (`typeNameTakenBy`, sans casse ni accents), un refus du serveur au même endroit.
 
 La teinte se choisit sur un curseur natif (`input type="range"`, 0 à 359, nommé « Couleur »), dont le fond est le dégradé des couleurs fortes du thème tous les 15° (`hueGradient`), chaque couleur placée là où passe le milieu du curseur à sa teinte, et dont le curseur prend la couleur forte de la teinte montrée.
 
@@ -232,7 +232,7 @@ La teinte part au serveur quand le curseur est lâché, par l'événement `chang
 
 Une réponse ne règle le curseur, teinte montrée et refus, que si le curseur n'a pas bougé depuis l'envoi : un geste repris pendant l'attente garde sa teinte, et la réponse du dernier envoi tranche.
 
-Les autres types sont posés au-dessus de la barre, à leur teinte, par une petite étiquette à leur nom dans leurs couleurs : une étiquette va de son bord gauche à la teinte 0 à son bord droit à 359, sans jamais sortir de la barre, et monte d'un rang quand elle en chevaucherait une autre (`markRows`, largeurs estimées sur la barre d'un téléphone de 360 px et d'après la longueur du nom, 120 px au plus).
+Les autres types sont posés au-dessus de la barre, à leur teinte, par une petite étiquette à leur nom dans leurs couleurs, un trait la reliant à la barre : une étiquette va de son bord gauche à la teinte 0 à son bord droit à 359, sans jamais sortir de la barre, et monte d'un rang quand elle en chevaucherait une autre (`markRows`, largeurs estimées sur la barre d'un téléphone de 360 px et d'après la longueur du nom, 120 px au plus).
 
 « Aperçu » montre une étiquette du type, la première de ses étiquettes non archivées ou son nom, dans ses trois états (`TagChip` : choisie d'office, proposée, choisie par moi), en lecture seule (`inert`).
 
