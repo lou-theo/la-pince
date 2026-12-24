@@ -468,19 +468,11 @@ describe('a group as one of its members', () => {
     expect(balances.getAllByRole('link').map((line) => line.getAttribute('aria-label'))).toStrictEqual([
       'Alice, en positif, 23,00\u00a0€',
       'Chloé, doit, 10,00\u00a0€',
-      'Bruno (moi), doit, 13,00\u00a0€',
     ]);
-    // Who I am is “Moi” on screen, each amount under its sign rather than a word.
-    expect(balances.getAllByRole('listitem').map((line) => line.textContent)).toStrictEqual([
-      'A€Alice+23,00\u00a0€',
-      'CChloé−10,00\u00a0€',
-      'BMoi−13,00\u00a0€',
-    ]);
-    expect(screen.getByText('Les rentiers')).toBeDefined();
-    expect(screen.getByText('Au bagne')).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Pour tout solder · 2 remboursements suggérés' }).getAttribute('href')).toBe(
-      `/g/${token}/soldes/remboursements`,
-    );
+    // My own balance is said above, in words; each amount of the others under its sign rather than a word.
+    expect(within(screen.getByRole('region', { name: 'Mon solde' })).getByText('Je dois 13,00 €')).toBeDefined();
+    expect(balances.getAllByRole('listitem').map((line) => line.textContent)).toStrictEqual(['A€Alice+23,00\u00a0€', 'CChloé−10,00\u00a0€']);
+    expect(screen.getByRole('link', { name: '2 remboursements suggérés' }).getAttribute('href')).toBe(`/g/${token}/soldes/remboursements`);
     cleanup();
     // The same screen with a trailing slash keeps its tab.
     await openAsBruno(`/g/${token}/soldes/`);
@@ -489,7 +481,7 @@ describe('a group as one of its members', () => {
 
   it('groups the transfers by who owes, the largest debt first, under the balances tab', async () => {
     const { user, location } = await openAsBruno(`/g/${token}/soldes`);
-    await user.click(screen.getByRole('link', { name: /^Pour tout solder/ }));
+    await user.click(screen.getByRole('link', { name: '2 remboursements suggérés' }));
     expect(location.history.at(-1)).toBe(`/g/${token}/soldes/remboursements`);
     expect(screen.getByRole('heading', { level: 1, name: 'Remboursements suggérés' })).toBeDefined();
     expect(screen.getByRole('link', { name: 'Soldes' }).getAttribute('aria-current')).toBe('page');
@@ -497,11 +489,8 @@ describe('a group as one of its members', () => {
       'Je dois 13,00\u00a0€ au groupe.',
       'Chloé, doit, 10,00\u00a0€',
     ]);
-    // My own card reads « Je dois », the others « Chloé doit ».
-    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toStrictEqual([
-      'BJe dois13,00\u00a0€',
-      'CChloédoit10,00\u00a0€',
-    ]);
+    // My own card reads « Je dois »; Chloé's single transfer takes one line.
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toStrictEqual(['BJe dois13,00\u00a0€', 'Chloé']);
     expect(screen.getAllByRole('button', { name: /^C'est payé/ }).map((button) => button.getAttribute('aria-label'))).toStrictEqual([
       "C'est payé : Je dois 13,00\u00a0€ à Alice",
       "C'est payé : Chloé doit 10,00\u00a0€ à Alice",
@@ -531,24 +520,24 @@ describe('a group as one of its members', () => {
     expect(screen.getByRole('link', { name: 'Déclarer un remboursement' }).getAttribute('href')).toBe(
       `/g/${token}/nouveau-remboursement?a=m1&retour=%2Fmembres%2Fm1%3Fretour%3D%252Fsoldes`,
     );
-    expect(screen.getByText('Remboursements suggérés pour que tout le groupe soit à jour.')).toBeDefined();
     expect(screen.queryByText(/^Ces soldes comptent/)).toBeNull();
-
-    await user.click(screen.getByRole('link', { name: 'Retour aux soldes' }));
-    await user.click(screen.getByRole('link', { name: /^Bruno \(moi\),/ }));
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Bruno (moi)');
-    expect(screen.getByText(/^Je dois/).textContent).toBe('Je dois 13,00\u00a0€');
-    const mine = within(screen.getByRole('region', { name: 'Mes remboursements à faire' }));
-    expect(mine.getAllByRole('listitem').map((line) => line.textContent)).toStrictEqual(["Aà Alice13,00\u00a0€C'est payé"]);
-    expect(screen.getByRole('link', { name: 'Déclarer un remboursement' }).getAttribute('href')).toBe(
-      `/g/${token}/nouveau-remboursement?de=m2&retour=%2Fmembres%2Fm2%3Fretour%3D%252Fsoldes`,
-    );
 
     await user.click(screen.getByRole('link', { name: 'Retour aux soldes' }));
     await user.click(screen.getByRole('link', { name: /^Chloé,/ }));
     expect(screen.getByRole('region', { name: 'Ses remboursements à faire' }).textContent).toContain('à Alice');
     expect(screen.getByRole('link', { name: 'Déclarer un remboursement' }).getAttribute('href')).toBe(
       `/g/${token}/nouveau-remboursement?de=m3&retour=%2Fmembres%2Fm3%3Fretour%3D%252Fsoldes`,
+    );
+
+    // Mine, which the ranking does not hold, by its address.
+    cleanup();
+    renderApp(`/g/${token}/membres/m2?retour=%2Fsoldes`, fakeServer({ token, group, changes }).fetch);
+    expect((await screen.findByRole('heading', { level: 2 })).textContent).toBe('Bruno (moi)');
+    expect(screen.getByText(/^Je dois/).textContent).toBe('Je dois 13,00\u00a0€');
+    const mine = within(screen.getByRole('region', { name: 'Mes remboursements à faire' }));
+    expect(mine.getAllByRole('listitem').map((line) => line.textContent)).toStrictEqual(["Aà Alice13,00\u00a0€C'est payé"]);
+    expect(screen.getByRole('link', { name: 'Déclarer un remboursement' }).getAttribute('href')).toBe(
+      `/g/${token}/nouveau-remboursement?de=m2&retour=%2Fmembres%2Fm2%3Fretour%3D%252Fsoldes`,
     );
   });
 
@@ -561,14 +550,14 @@ describe('a group as one of its members', () => {
       change({ id: 'op-left', date: '2026-11-03', payer: 'gone', lines: [['m3', 300]] }),
       change({ id: 'op-left-owes', date: '2026-11-04', payer: 'm1', lines: [['gone-too', 100]] }),
     ];
-    renderApp(`/g/${token}/soldes`, fakeServer({ token, group, changes: owedToMe }).fetch);
-    await user.click(await screen.findByRole('link', { name: /^Bruno \(moi\), en positif/ }));
-    expect(screen.getByText(/^Je suis en positif de/).textContent).toBe('Je suis en positif de 5,00 €');
+    renderApp(`/g/${token}/membres/m2?retour=%2Fsoldes`, fakeServer({ token, group, changes: owedToMe }).fetch);
+    expect((await screen.findByText(/^On me doit/)).textContent).toBe('On me doit 5,00\u00a0€');
     expect(screen.getByRole('region', { name: 'Me doivent' }).textContent).toContain('Alice');
     expect(screen.getByRole('link', { name: 'Déclarer un remboursement' }).getAttribute('href')).toBe(
       `/g/${token}/nouveau-remboursement?a=m2&retour=%2Fmembres%2Fm2%3Fretour%3D%252Fsoldes`,
     );
     await user.click(screen.getByRole('link', { name: 'Retour aux soldes' }));
+    expect(screen.getByText('On me doit 5,00 €')).toBeDefined();
     await user.click(screen.getByRole('link', { name: 'gone, en positif, 3,00\u00a0€' }));
     // The reimbursement page does not offer them: the server would refuse a reimbursement naming them.
     expect(screen.queryByRole('link', { name: 'Déclarer un remboursement' })).toBeNull();
@@ -612,16 +601,11 @@ describe('a group as one of its members', () => {
     // No balance over a list without anything in it.
     expect(screen.queryByRole('link', { name: /voir les soldes$/ })).toBeNull();
     await user.click(screen.getByRole('link', { name: 'Soldes' }));
-    // Neither banners nor amounts, and no transfers to open.
+    // No amounts, and no transfers to open.
     const balances = within(screen.getByRole('region', { name: 'Soldes' }));
-    expect(balances.getAllByRole('link').map((line) => line.getAttribute('aria-label'))).toStrictEqual([
-      'Alice, à jour',
-      'Bruno (moi), à jour',
-      'Chloé, à jour',
-    ]);
-    expect(screen.queryByText('Les rentiers')).toBeNull();
-    expect(screen.queryByText('Au bagne')).toBeNull();
-    expect(screen.getByText('Tout le monde est à jour').tagName).toBe('P');
+    expect(balances.getAllByRole('link').map((line) => line.getAttribute('aria-label'))).toStrictEqual(['Alice, à jour', 'Chloé, à jour']);
+    expect(screen.getByText('Je suis à jour')).toBeDefined();
+    expect(screen.getByText('Tout est soldé').tagName).toBe('P');
     await user.click(screen.getByRole('link', { name: 'Chloé, à jour' }));
     expect(screen.getByText('À jour')).toBeDefined();
     expect(screen.getByText('Rien à rembourser.')).toBeDefined();
@@ -697,8 +681,8 @@ describe('an expense entered in version 2', () => {
     expect(balances.getAllByRole('link').map((line) => line.getAttribute('aria-label'))).toStrictEqual([
       'Alice, en positif, 39,05\u00a0€',
       'Chloé, doit, 19,52\u00a0€',
-      'Bruno (moi), doit, 19,53\u00a0€',
     ]);
+    expect(screen.getByText('Je dois 19,53 €')).toBeDefined();
   });
 
   it('keeps it in the copy of the phone, read again without network', async () => {
@@ -826,9 +810,9 @@ describe('an expense paid by several', () => {
     const balances = within(screen.getByRole('region', { name: 'Soldes' }));
     expect(balances.getAllByRole('link').map((line) => line.getAttribute('aria-label'))).toStrictEqual([
       'Alice, en positif, 29,67 €',
-      'Bruno (moi), en positif, 9,67 €',
-      'Chloé, doit, 39,34 €',
+      'Chloé, doit, 39,34\u00a0€',
     ]);
+    expect(screen.getByText('On me doit 9,67 €')).toBeDefined();
   });
 
   it('opens its form with its payers, me last', async () => {

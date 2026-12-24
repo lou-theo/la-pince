@@ -22,7 +22,7 @@
   min-width: 0;
   padding: var(--space-2) var(--space-1);
   border: 2px solid transparent;
-  border-radius: var(--radius);
+  border-radius: 0.75rem;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -92,15 +92,34 @@
   gap: var(--space-2);
 }
 
+/* Both boxes at the height of the taller, the amount's text being larger. */
+.row > * > :first-child {
+  flex: 1;
+}
+
 .amount {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
+/* My balance as at the head of the balances; another member's sentence, longer, a little smaller. */
 .context {
+  composes: figure from '../styles/shapes.module.css';
+
   margin: 0 var(--space-1);
-  color: var(--color-muted);
-  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.another {
+  font-size: 1.0625rem;
+}
+
+.owes {
+  color: var(--color-danger);
+}
+
+.ahead {
+  color: var(--color-positive);
 }
 
 .pick {
@@ -121,7 +140,7 @@
 
 .gridTitle {
   margin: 0 var(--space-1);
-  font-size: 1rem;
+  font-size: 0.9375rem;
 }
 
 .grid {

@@ -251,7 +251,6 @@ describe('the sheet to add a member', () => {
     const { user, server, asked } = await open('/moi/groupe');
     await user.click(screen.getByRole('button', { name: 'Ajouter un membre' }));
     const sheet = screen.getByRole('dialog', { name: 'Nouveau membre' });
-    expect(within(sheet).getByText('Photo facultative. Son solde part de zéro.')).toBeDefined();
     await user.click(within(sheet).getByRole('button', { name: 'Ajouter une photo (facultatif)' }));
     await user.upload(photoInput(sheet), picture());
     expect(await within(sheet).findByRole('button', { name: 'Changer la photo choisie' })).toBeDefined();
@@ -320,6 +319,5 @@ describe('the sheet to add a member', () => {
     await user.click(screen.getByRole('button', { name: 'Ajouter un membre' }));
     const sheet = screen.getByRole('dialog', { name: 'Nouveau membre' });
     expect(within(sheet).queryByRole('button', { name: 'Ajouter une photo (facultatif)' })).toBeNull();
-    expect(within(sheet).getByText('Son solde part de zéro.')).toBeDefined();
   });
 });

@@ -101,7 +101,7 @@ export function debtorCards(
     });
 }
 
-/** The balance said under the fields of a reimbursement: of who gives it, or of who receives it while the giver is not chosen. */
+/** The balance said at the head of a reimbursement: of who gives it, or of who receives it while the giver is not chosen. */
 export function balanceContext(
   payer: MemberId | undefined,
   receiver: MemberId | undefined,

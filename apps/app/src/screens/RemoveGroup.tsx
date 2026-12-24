@@ -110,14 +110,11 @@ export function RemoveGroup({ token, pending, online }: RemoveGroupProps): React
 
   return (
     <>
-      <button
-        className={`${meStyles.card ?? ''} ${meStyles.rowButton ?? ''} ${styles.entry ?? ''}`}
-        type="button"
-        aria-haspopup="dialog"
-        disabled={busy}
-        onClick={() => void ask()}
-      >
-        <span className={meStyles.rowText}>{m.remove_group()}</span>
+      <button className={styles.entry} type="button" aria-haspopup="dialog" disabled={busy} onClick={() => void ask()}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M10 20H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4M15 16l4-4-4-4M19 12H9" />
+        </svg>
+        {m.remove_group()}
       </button>
       <ConfirmSheet
         dialog={dialog}

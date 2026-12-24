@@ -4,6 +4,7 @@ import { m } from '../i18n/paraglide/messages.js';
 import { listPhoneGroups, setArchived, subscribePhoneGroups } from '../storage/phoneGroups.ts';
 import styles from './Archive.module.css';
 import meStyles from './Me.module.css';
+import { ArchiveIcon } from './TagChip.tsx';
 
 /** Whether the group of `token` is archived in the list of this phone's groups, in this window or another one; undefined while not in it. */
 function useArchived(token: string): boolean | undefined {
@@ -23,13 +24,14 @@ export function ArchiveGroup({ token }: { readonly token: string }): ReactNode {
   }
   return (
     <button
-      className={`${meStyles.card ?? ''} ${meStyles.rowButton ?? ''}`}
+      className={meStyles.action}
       type="button"
       onClick={() => {
         setArchived(token, !archived);
       }}
     >
-      <span className={meStyles.rowText}>{archived ? m.unarchive_group() : m.archive_group()}</span>
+      <ArchiveIcon className={meStyles.actionIcon} />
+      {archived ? m.unarchive_group() : m.archive_group()}
     </button>
   );
 }

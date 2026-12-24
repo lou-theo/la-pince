@@ -141,7 +141,7 @@ test('a reimbursement opened from the transfers passes its amount alone to an ex
   const before = balancesByName(demoGroup(token));
   await openAs(page, token, 'Agathe');
   await openTab(page, 'Soldes');
-  await page.getByRole('link', { name: /^Pour tout solder/ }).click();
+  await page.getByRole('link', { name: /remboursements? suggérés?$/ }).click();
   const transfers = page.url();
   const declare = page.getByRole('link', { name: 'Déclarer un autre remboursement' });
   const amount = page.getByLabel('Montant', { exact: true });

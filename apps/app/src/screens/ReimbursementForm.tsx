@@ -3,7 +3,7 @@ import { type ReactNode, useId, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 
 import { m } from '../i18n/paraglide/messages.js';
-import { standing } from '../model/balances.ts';
+import { myBalanceSentence, standing } from '../model/balances.ts';
 import { localDay } from '../model/dates.ts';
 import { amountCarried } from '../model/incomeForm.ts';
 import { formatCents } from '../model/money.ts';
@@ -30,8 +30,8 @@ interface ReimbursementFormProps {
 }
 
 /**
- * The page of a reimbursement, new or to modify: who gives it and who receives it, each changed by touching its box, which opens the grid of the
- * members below; the amount and the day. The title of the operation is not shown: “Remboursement” for a new one, kept as it was for one modified. A
+ * The page of a reimbursement, new or to modify: where its giver stands, the amount and the day, then who gives it and who receives it, each changed
+ * by touching its box, which opens the grid of the members below. The title of the operation is not shown: “Remboursement” for a new one, kept as it was for one modified. A
  * new one changes to an expense or an income from the tabs of its band, the amount alone passing.
  */
 export function ReimbursementForm({ view, initial, opened, back }: ReimbursementFormProps): ReactNode {
@@ -89,6 +89,36 @@ export function ReimbursementForm({ view, initial, opened, back }: Reimbursement
         noValidate
         inert={frame.sending}
       >
+        {context === undefined ? null : (
+          <p
+            className={[styles.context, styles[standing(context.balance)], context.member.id === view.me ? undefined : styles.another]
+              .filter((name) => name !== undefined)
+              .join(' ')}
+          >
+            {contextText(view, context.member.id, context.balance)}
+          </p>
+        )}
+        <div className={styles.row}>
+          <Box id={ids.amount} label={m.form_amount()} error={amountError(errors)}>
+            <span className={formStyles.moneyLine}>
+              <input
+                id={ids.amount}
+                className={`${formStyles.input ?? ''} ${styles.amount ?? ''}`}
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="0,00"
+                value={state.amount}
+                {...labelled(ids.amount, amountError(errors))}
+                onChange={(event) => {
+                  dispatch({ type: 'amount', value: event.target.value });
+                }}
+              />
+              <span aria-hidden="true">€</span>
+            </span>
+          </Box>
+          <DayCase id={ids.date} state={state} errors={errors} today={today} dispatch={dispatch} />
+        </div>
         <div className={styles.sides} data-invalid={sideError !== undefined}>
           <SideBox
             view={view}
@@ -129,28 +159,6 @@ export function ReimbursementForm({ view, initial, opened, back }: Reimbursement
             {sideError}
           </p>
         )}
-        <div className={styles.row}>
-          <Box id={ids.amount} label={m.form_amount()} error={amountError(errors)}>
-            <span className={formStyles.moneyLine}>
-              <input
-                id={ids.amount}
-                className={`${formStyles.input ?? ''} ${styles.amount ?? ''}`}
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                placeholder="0,00"
-                value={state.amount}
-                {...labelled(ids.amount, amountError(errors))}
-                onChange={(event) => {
-                  dispatch({ type: 'amount', value: event.target.value });
-                }}
-              />
-              <span aria-hidden="true">€</span>
-            </span>
-          </Box>
-          <DayCase id={ids.date} state={state} errors={errors} today={today} dispatch={dispatch} />
-        </div>
-        {context === undefined ? null : <p className={styles.context}>{contextText(view, context.member.id, context.balance)}</p>}
         {active === undefined ? null : (
           <section className={styles.pick} aria-labelledby={`${ids.sides}-grid`}>
             <h2 id={`${ids.sides}-grid`} className={styles.gridTitle}>
@@ -261,18 +269,20 @@ function MemberGrid({
   );
 }
 
-/** Where the member stands, said under the fields: what they owe the group, or what it owes them. */
+/** Where the member stands, at the head of the page: « Je dois 99,10 € », « Gaspard est en positif de 139,23 € ». */
 function contextText(view: GroupView, member: MemberId, balance: number): string {
-  const mine = member === view.me;
+  if (member === view.me) {
+    return myBalanceSentence(balance);
+  }
   const name = memberOf(view, member).name;
   const amount = formatCents(Math.abs(balance));
   switch (standing(balance)) {
     case 'owes':
-      return mine ? m.reimbursement_owes_me({ amount }) : m.reimbursement_owes({ name, amount });
+      return m.reimbursement_owes({ name, amount });
     case 'ahead':
-      return mine ? m.reimbursement_ahead_me({ amount }) : m.reimbursement_ahead({ name, amount });
+      return m.reimbursement_ahead({ name, amount });
     case 'settled':
-      return mine ? m.reimbursement_settled_me() : m.reimbursement_settled({ name });
+      return m.reimbursement_settled({ name });
   }
 }
 

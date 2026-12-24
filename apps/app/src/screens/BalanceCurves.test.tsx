@@ -88,7 +88,7 @@ describe('the card « Les soldes dans le temps »', () => {
       ['29 novembre 2026', '−80,00 €'],
     ]);
     await user.click(screen.getByRole('link', { name: 'Soldes' }));
-    expect(screen.getAllByRole('link', { name: /, doit, 80,00\s€$/ })).toHaveLength(1);
+    expect(screen.getByText('Je dois 80,00 €')).toBeDefined();
   });
 
   it('shows another member chosen, in the third person, and a balance of zero as settled', async () => {

@@ -73,13 +73,13 @@ Le calcul d'une demande (lecture des opérations en JSON, `countedEffects`, sold
 
 ## App
 
-Repères : `src/screens/MemberBalance.tsx` (`AskLink`), `src/screens/useRefundRequests.ts`, `src/model/refundRequests.ts`, `src/model/notification.ts`, `src/model/back.ts` (`payHref`).
+Repères : `src/screens/MemberBalance.tsx` (`AskButton`), `src/screens/useRefundRequests.ts`, `src/model/refundRequests.ts`, `src/model/notification.ts`, `src/model/back.ts` (`payHref`).
 
 ### « Demander » dans « Me doivent »
 
-Sur ma fiche, sous le nom de chaque ligne à recevoir de « Me doivent », `requestLink` dit quoi montrer d'après la ligne du débiteur rendue par le serveur : « Demander », un lien ; « Demandé aujourd'hui » quand une demande est partie ce jour UTC, même vers un débiteur qui a coupé les demandes depuis ; « Pas de notifications », texte grisé, pour un débiteur injoignable ; « Réessayer » après une demande non confirmée (réseau, `notifications_unavailable`). Le lendemain d'une demande, la ligne repasse à « Demander », sans date.
+Sur ma fiche, sous chaque ligne à recevoir de « Me doivent », à gauche de « C'est payé », `requestLink` dit quoi montrer d'après la ligne du débiteur rendue par le serveur : « Demander », un bouton ; « Demandé aujourd'hui » quand une demande est partie ce jour UTC, même vers un débiteur qui a coupé les demandes depuis ; « Pas de notifications », texte grisé, pour un débiteur injoignable ; « Réessayer » après une demande non confirmée (réseau, `notifications_unavailable`). Le lendemain d'une demande, la ligne repasse à « Demander », sans date.
 
-Rien ne s'affiche sous le nom tant que le serveur n'a pas nommé le débiteur : avant sa première réponse, ma fiche ouverte hors ligne comprise, sur une instance sans notifications (`notifications_disabled`), pour un débiteur que la copie du téléphone voit et pas le serveur, et sur une ligne déjà payée sur l'écran.
+Rien ne s'affiche à cette place, et « C'est payé » reste sur la ligne du nom, tant que le serveur n'a pas nommé le débiteur : avant sa première réponse, ma fiche ouverte hors ligne comprise, sur une instance sans notifications (`notifications_disabled`), pour un débiteur que la copie du téléphone voit et pas le serveur, et sur une ligne déjà payée sur l'écran.
 
 Hors ligne, après une lecture, « Demander » reste à sa place, grisé (`aria-disabled`, pour que le focus ne tombe pas sur la page), sans autre message : le bandeau hors ligne de la fiche le dit déjà. « C'est payé » reste en un toucher sur la même ligne.
 
