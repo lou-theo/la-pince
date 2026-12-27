@@ -23,6 +23,8 @@
 - Contrat de synchronisation (API, format des opérations) :
 - Données gardées sur le téléphone (IndexedDB, file d'envoi) :
 
+<!-- Si la PR change un écran existant, avec ou sans planche : « Retiré de l'écran : » suivi de ce qu'il ne montre plus par rapport à la version en ligne, validé par le mainteneur ou à valider, ou « rien ». -->
+
 <!-- Planche avant / après des seuls écrans changés (six au plus), en format téléphone, ordinateur seulement si son rendu diffère, pour un changement visible : ici, hors du bloc replié. -->
 
 <details><summary>Vérification</summary>
