@@ -23,7 +23,7 @@
 - Contrat de synchronisation (API, format des opérations) :
 - Données gardées sur le téléphone (IndexedDB, file d'envoi) :
 
-<!-- Planche avant / après des seuls écrans changés (six au plus), en format téléphone, ordinateur seulement si son rendu diffère, pour un changement visible : ici, hors du bloc replié. -->
+<!-- Planche avant / après des seuls écrans changés (six au plus), en format téléphone, ordinateur seulement si son rendu diffère, pour un changement visible : ici, hors du bloc replié, sous la ligne « Retiré de l'écran : » (ce que l'écran ne montre plus, validé ou à valider, ou « rien »). -->
 
 <details><summary>Vérification</summary>
 
